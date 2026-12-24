@@ -53,6 +53,8 @@
 .legs li{display:flex;align-items:center;gap:6px}
 .legs li + li::before{content:"›";color:var(--line)}
 .legs a{color:inherit}
+.legs + .legs{margin-top:4px}
+.opt h3 .then{font-size:14px;font-weight:400;color:var(--ink-2)}
 .opt .note{margin:6px 0 0;font-size:13px;color:var(--warn-ink)}
 .opt .time{text-align:right;white-space:nowrap}
 .opt .time b{display:block;font:600 24px/1.1 var(--mono)}
@@ -92,7 +94,7 @@
       <div>
         <p class="eyebrow">用現在的到站時間和 YouBike 車數算</p>
         <h1 class="page-title">規劃路程</h1>
-        <p class="lede">比較直達的公車和 YouBike，告訴你哪個快、幾點會到。</p>
+        <p class="lede">比較公車（直達或轉一次車）和 YouBike，告訴你哪個快、幾點會到。</p>
       </div>
     </div>
 
@@ -150,7 +152,7 @@
     const run = ++busy;
     const P = await TPPlan.plan(from, to);
     if (run !== busy) return;              // 使用者已經換了起終點，丟掉舊結果
-    const { bus, bike, all, bestBus, bikeFaster, bikeWins, pick, rain } = P;
+    const { bus, transfer, bike, all, bestBus, bikeFaster, bikeWins, pick, rain } = P;
     history.replaceState(null, '', `?from=${encodeURIComponent(from.here ? '目前位置' : from.name)}&to=${encodeURIComponent(to.name)}`);
     $('favBtn').disabled = !!from.here;
     $('favBtn').setAttribute('aria-pressed', isFav());
@@ -170,20 +172,20 @@
         ? `騎 YouBike 本來快約 ${Math.round(bestBus.total - bike.total)} 分（${TP.esc(bike.a.name)} 有 ${bike.a.rent} 輛），但${rain.now ? '正在下雨' : '快下雨了'}。`
         : bike ? `騎 YouBike 約 ${mins(bike.total)}，${TP.esc(bike.a.name)} 現在有 ${bike.a.rent} 輛可借。` : '';
       verdict = `<div class="card verdict" style="--c:var(--bus)">
-        <h2>搭 ${TP.esc(bestBus.r.name)} ${wet && bikeFaster ? '比較不會淋雨' : '最快'}，約 ${mins(bestBus.total)}</h2>
-        <p>${bestBus.eta >= 0 && !bestBus.note ? `下一班 ${TP.etaText(bestBus.eta)}，` : ''}${clock(bestBus.total)} 左右到。${why}</p>${rainBar}</div>`;
+        <h2>搭 ${bestBus.kind === 'transfer' ? bestBus.legs.map(l => TP.esc(l.r.name)).join(' 轉 ') : TP.esc(bestBus.r.name)} ${wet && bikeFaster ? '比較不會淋雨' : '最快'}，約 ${mins(bestBus.total)}</h2>
+        <p>${bestBus.kind === 'transfer' ? `在 ${TP.esc(bestBus.legs[0].d.name)} 換車，` : bestBus.eta >= 0 && !bestBus.note ? `下一班 ${TP.etaText(bestBus.eta)}，` : ''}${clock(bestBus.total)} 左右到。${why}</p>${bestBus.tight ? `<p>${TP.esc(bestBus.tight)}。</p>` : ''}${rainBar}</div>`;
     } else if (rainBar) {
       verdict = `<div class="card verdict" style="--c:var(--warn)">${rainBar}</div>`;
     }
     if (!all.length) {
-      $('results').innerHTML = TPArt.nap(`${TP.esc(from.name)} 到 ${TP.esc(to.name)} 找不到直達的公車，附近也沒有可借、可還的 YouBike 站。目前只算直達，不算轉乘。`, 'stop');
+      $('results').innerHTML = TPArt.nap(`${TP.esc(from.name)} 到 ${TP.esc(to.name)} 搭公車直達或轉一次車都到不了，附近也沒有可借、可還的 YouBike 站。目前沒有算捷運。`, 'stop');
       return;
     }
     // 下雨時公車排在騎車、走路前面，和上面的推薦一致
-    const dry = o => o.kind === 'bus' ? 0 : 1;
+    const dry = o => o.kind === 'bus' || o.kind === 'transfer' ? 0 : 1;
     const list = wet && bestBus ? all.slice().sort((a, b) => dry(a) - dry(b) || a.total - b.total) : all;
     $('results').innerHTML = verdict + `<ol class="options">${list.map(o => card(o, o === pick, wet)).join('')}</ol>` +
-      (bus.length ? '' : '<p class="status" style="margin-top:12px">附近沒有直達的公車；目前只算直達，不算轉乘。</p>');
+      (bus.length ? '' : `<p class="status" style="margin-top:12px">附近沒有直達的公車${transfer.length ? '，上面列的是轉一次車的走法' : '，轉一次車也到不了'}。目前沒有算捷運。</p>`);
   }
 
   function card(o, best, wet){
@@ -194,6 +196,16 @@
         <h3><a href="routes.html#${o.route}">${TP.esc(o.r.name)}</a><small>往 ${TP.esc(toward)} · ${o.stops} 站</small>
           ${o.eta != null && o.eta >= 0 && !o.note ? `<span class="eta ${TP.etaClass(o.eta)}">${TP.etaText(o.eta)}</span>` : ''}</h3>
         <ul class="legs"><li>走 ${mins(o.walk1)} 到 <a href="stops.html#${encodeURIComponent(o.o.name)}">${TP.esc(o.o.name)}</a></li><li>等 ${mins(o.wait)}</li><li>坐 ${mins(o.ride)}</li><li>在 ${TP.esc(o.d.name)} 下車，走 ${mins(o.walk2)}</li></ul>
+        ${o.note ? `<p class="note">${TP.esc(o.note)}</p>` : ''}</div>${time}</li>`;
+    }
+    if (o.kind === 'transfer') {
+      const [a, b] = o.legs, name = l => `<a href="routes.html#${l.route}">${TP.esc(l.r.name)}</a>`, stop = s => `<a href="stops.html#${encodeURIComponent(s.name)}">${TP.esc(s.name)}</a>`;
+      const to = l => TP.esc(l.dir ? l.r.dep : l.r.dest), wait = l => `<li>等 ${mins(l.wait)}</li><li>往 ${to(l)}，坐 ${l.stops} 站、${mins(l.ride)}</li>`;
+      return `<li class="card opt ${best ? 'best' : ''}"><span class="mode">${ICON.bus}</span><div>
+        <h3>${name(a)}<span class="then">轉</span>${name(b)}<small>轉一次車</small>
+          ${o.eta != null ? `<span class="eta ${TP.etaClass(o.eta)}">${TP.etaText(o.eta)}</span>` : ''}</h3>
+        <ul class="legs"><li><span>走 ${mins(o.walk1)} 到 ${stop(a.o)}</span></li>${wait(a)}<li>在 ${TP.esc(a.d.name)} 下車</li></ul>
+        <ul class="legs"><li><span>${a.d.name === b.o.name ? '到同名的站牌' : `走 ${mins(o.xwalk)} 到 ${stop(b.o)} `}換 ${TP.esc(b.r.name)}</span></li>${wait(b)}<li>在 ${TP.esc(b.d.name)} 下車，走 ${mins(o.walk2)}</li></ul>
         ${o.note ? `<p class="note">${TP.esc(o.note)}</p>` : ''}</div>${time}</li>`;
     }
     if (o.kind === 'bike') {

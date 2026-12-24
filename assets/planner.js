@@ -5,7 +5,8 @@
    TPPlan.refresh()         重新抓到站時間、公車速度、YouBike（約 30 秒一次）
    TPPlan.resolve(text)     站名 → 地點 {name,lng,lat}，找不到回傳 null
    TPPlan.names()           所有站名（給 datalist 用）
-   TPPlan.plan(A, B)        非同步，回傳 { bus[], bike, walk, all[], bestBus, bikeWins, pick, rain }
+   TPPlan.plan(A, B)        非同步，回傳 { bus[], transfer[], bike, walk, all[], bestBus, bikeWins, pick, rain }
+                            bus 是直達，transfer 是轉一次公車；bestBus 是兩種裡最快的（看 kind 分辨）
    TPPlan.rainAt(p)         非同步，回傳 { wet, now, prob, mm, text } 或 null（天氣讀不到時）
    TPPlan.route(id)         路線資料 {name, dep, dest, ...}
    TPPlan.running(id)       這條路線現在幾輛車在跑
@@ -17,6 +18,8 @@ const TPPlan = (() => {
   const WALK = 75;      // 走路每分鐘 75 公尺，約時速 4.5 公里
   const BIKE = 200;     // YouBike 每分鐘 200 公尺，約時速 12 公里
   const NEAR = 450;     // 起終點附近多遠內的站牌、YouBike 站
+  const XFER = 250;     // 轉乘時最多走多遠換車
+  const XGAIN = 3;      // 轉乘至少要比直達快幾分鐘才列出來
   const RAIN_KEEP = 10 * 60000;   // 天氣預報快取 10 分鐘
 
   const routes = new Map(), lines = new Map(), stations = new Map(), pathToRoute = new Map();
@@ -37,13 +40,13 @@ const TPPlan = (() => {
     return s && s.length === 4 ? (+s.slice(0, 2) + +s.slice(2)) / 2 : 15;
   }
 
-  // 這個方向現在有沒有營運（夜間路線像 23:00–05:00 也算得對）
-  function inService(r, dir){
+  // 這個方向有沒有營運（夜間路線像 23:00–05:00 也算得對）；after 是幾分鐘後
+  function inService(r, dir, after = 0){
     const h = r.hours && r.hours[dir]; if (!h) return true;
     const wk = [0, 6].includes(new Date().getDay());
     const [a, b] = wk && h[2] ? [h[2], h[3]] : [h[0], h[1]];
     if (!/^\d{4}$/.test(a || '') || !/^\d{4}$/.test(b || '')) return true;
-    const now = new Date(), t = now.getHours() * 100 + now.getMinutes();
+    const now = new Date(Date.now() + after * 60000), t = now.getHours() * 100 + now.getMinutes();
     return +a <= +b ? t >= +a && t <= +b : t >= +a || t <= +b;
   }
 
@@ -86,7 +89,125 @@ const TPPlan = (() => {
           best.set(o.s.route, { kind: 'bus', route: o.s.route, r, dir: o.s.dir, o: o.s, d: d.s, walk1, wait, ride, walk2, total, stops: d.s.i - o.s.i, eta: v >= 0 ? Math.max(0, Math.round(v - age)) : v, note });   // eta 扣掉資料抓下來後經過的秒數
       }
     }
-    return [...best.values()].sort((a, b) => a.total - b.total).slice(0, 6);
+    return [...best.values()].sort((a, b) => a.total - b.total);
+  }
+
+  /* ---------- 轉一次公車 ---------- */
+  // 每公尺要幾分鐘（和直達用同一套車速）
+  const pace = route => 1.25 / (Math.max(8, Math.min(22, speedOf.get(route) || citySpeed)) * 1000 / 60);
+
+  // 這一站接下來幾班車各在幾秒後到（從資料抓下來那一刻起算）。
+  // 官方每站只給「下一班」，所以往上游的站牌找：到站時間越往上游越小，突然變大的地方就是後面那班車。
+  let arrMemo = new Map();
+  function arrivals(key, i){
+    const id = key * 1000 + i, hit = arrMemo.get(id); if (hit) return hit;
+    const { stops, cum } = lines.get(key), sec = pace(stops[0].route) * 60, out = [];
+    let prev = eta.get(stops[i].id);
+    if (prev >= 0) {
+      out.push(prev);
+      for (let j = i - 1, T = 0; j >= 0 && out.length < 4; j--) {
+        const e = eta.get(stops[j].id), step = (cum[j + 1] - cum[j]) * sec;
+        if (e === -1 || e === -3 || e === -4) break;
+        if (e == null || e < 0) { T += step; prev -= step; continue; }     // 這站不停靠或沒資料：用車速補
+        if (e > prev + 90) { T += step; out.push(e + T); } else T += e < prev ? prev - e : step;
+        prev = e;
+      }
+    }
+    arrMemo.set(id, out);
+    return out;
+  }
+
+  // t 分鐘後走到這一站，還要等多久；live 表示等的是現在已經在路上的車
+  function waitAt(stop, t, age){
+    const v = eta.get(stop.id), r = routes.get(stop.route);
+    if (v === -2 || v === -3 || v === -4) return null;
+    const list = arrivals(stop.key, stop.i).map(s => (s - age) / 60), next = list.find(m => m >= t);
+    if (next != null) return { wait: next - t, live: true };
+    if (!inService(r, stop.dir, t)) return null;
+    const h = headway(r); if (!(h > 0)) return null;
+    if (!list.length) return { wait: h / 2, live: false };
+    const last = list[list.length - 1];
+    return { wait: Math.max(h / 2, last + h - t), live: false };      // 不知道確切時間，至少算半個班距，免得太樂觀
+  }
+
+  function transferOptions(A, B, direct){
+    const age = (Date.now() - etaAt) / 1000, skip = new Set(direct.map(o => o.route));
+    // 起點附近每條路線能上車的站、終點附近每條路線能下車的站
+    const first = new Map(), last = new Map();
+    for (const s of allStops) {
+      const da = dist(s, A), db = dist(s, B); if (da > NEAR && db > NEAR) continue;
+      const cum = lines.get(s.key).cum[s.i] * pace(s.route);
+      if (da <= NEAR) {
+        const walk = da * 1.2 / WALK, w = waitAt(s, walk, age);
+        if (w && (eta.get(s.id) >= 0 || inService(routes.get(s.route), s.dir))) {
+          (first.get(s.key) || first.set(s.key, []).get(s.key)).push({ s, walk, ...w, score: walk + w.wait - cum });
+        }
+      }
+      if (db <= NEAR && !skip.has(s.route)) {
+        const walk = db * 1.2 / WALK;
+        (last.get(s.key) || last.set(s.key, []).get(s.key)).push({ s, walk, score: cum + walk });
+      }
+    }
+    // 第二段可以上車的站牌放進約 250 公尺的格子裡，找附近站牌才不用全部比一遍
+    const CELL = 0.0026, grid = new Map(), cell = (x, y) => x * 100000 + y;
+    const alight = new Map();   // 站牌 id → 從這裡上車的話，在哪一站下車最早到終點（至少坐 2 站）
+    for (const [key, ds] of last) {
+      const { stops } = lines.get(key);
+      for (let j = stops.length - 3, d = null; j >= 0; j--) {
+        const x = ds.find(x => x.s.i === j + 2);
+        if (x && (!d || x.score < d.score)) d = x;
+        if (!d) continue;
+        alight.set(stops[j], d);
+        const s = stops[j], k = cell(Math.floor(s.lng / CELL), Math.floor(s.lat / CELL));
+        (grid.get(k) || grid.set(k, []).get(k)).push(s);
+      }
+    }
+    const best = new Map();   // 每一對路線只留最快的換車地點
+    for (const [key, os] of first) {
+      const { stops, cum } = lines.get(key), p1 = pace(stops[0].route);
+      for (let i = 2, o = null; i < stops.length; i++) {
+        const y = os.find(y => y.s.i === i - 2);
+        if (y && (!o || y.score < o.score)) o = y;                                // 到這一站為止，從哪裡上車最早到
+        if (!o) continue;
+        const off = stops[i], ride1 = (cum[i] - cum[o.s.i]) * p1, at = o.walk + o.wait + ride1;
+        const cx = Math.floor(off.lng / CELL), cy = Math.floor(off.lat / CELL);
+        for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) for (const on of grid.get(cell(x, y)) || []) {
+          if (on.route === off.route) continue;
+          const m = dist(off, on); if (m > XFER) continue;
+          const d = alight.get(on), xwalk = m * 1.2 / WALK + 1;                 // 多留 1 分鐘下車、找站牌
+          const ride2 = (lines.get(on.key).cum[d.s.i] - lines.get(on.key).cum[on.i]) * pace(on.route);
+          const id = off.route + '|' + on.route, prev = best.get(id), least = at + xwalk + ride2 + d.walk;
+          if (prev && least >= prev.total) continue;
+          const w = waitAt(on, at + xwalk, age); if (!w) continue;
+          const total = least + w.wait;
+          if (!prev || total < prev.total) best.set(id, { o, off, on, d, ride1, ride2, xwalk, w, total });
+        }
+      }
+    }
+    const leg = (o, d, ride, w) => ({ route: o.route, r: routes.get(o.route), dir: o.dir, o, d, ride, wait: w.wait, live: w.live, stops: d.i - o.i });
+    return [...best.values()].sort((a, b) => a.total - b.total).map(x => {
+      const a = leg(x.o.s, x.off, x.ride1, x.o), b = leg(x.on, x.d.s, x.ride2, x.w);
+      const v = eta.get(a.o.id), notes = [];
+      if (!a.live || !b.live) notes.push(`${!a.live && !b.live ? '兩段' : a.live ? '第二段' : '第一段'}的等車時間依班距估計`);
+      const tight = b.live && b.wait < 2 ? `換車時間很趕，沒趕上 ${b.r.name} 的話，大約要再等 ${Math.round(headway(b.r))} 分` : '';
+      if (tight) notes.push(tight);
+      return { kind: 'transfer', route: a.route, r: a.r, dir: a.dir, o: a.o, legs: [a, b], walk1: x.o.walk, xwalk: x.xwalk, walk2: x.d.walk, total: x.total,
+        eta: a.live && v >= 0 && (v - age) / 60 >= x.o.walk ? Math.round(v - age) : null, tight, note: notes.join('；') };
+    });
+  }
+
+  // 只留值得看的：要比直達快一截、比走路快，而且不要同一條路線一直重複
+  function pickTransfers(list, bestDirect, walk){
+    const used = new Map(), out = [], max = bestDirect ? 2 : 4;
+    for (const t of list) {
+      if (out.length >= max || (bestDirect && t.total > bestDirect.total - XGAIN)) break;
+      if (walk && t.total >= walk.total) break;
+      const ids = t.legs.map(l => l.route);
+      if (ids.some(id => used.get(id) >= 2)) continue;
+      ids.forEach(id => used.set(id, (used.get(id) || 0) + 1));
+      out.push(t);
+    }
+    return out;
   }
 
   function bikeOption(A, B){
@@ -126,19 +247,20 @@ const TPPlan = (() => {
 
   async function plan(A, B){
     const [rain] = await Promise.all([rainAt(A)]);
-    const bus = busOptions(A, B), bike = bikeOption(A, B), walk = walkOption(A, B);
-    const all = [bus, bike, walk].flat().filter(Boolean).sort((a, b) => a.total - b.total);
-    const bestBus = bus[0];
+    const direct = busOptions(A, B), bus = direct.slice(0, 6), bike = bikeOption(A, B), walk = walkOption(A, B);
+    const transfer = pickTransfers(transferOptions(A, B, direct), bus[0], walk);
+    const all = [bus, transfer, bike, walk].flat().filter(Boolean).sort((a, b) => a.total - b.total);
+    const bestBus = transfer[0] || bus[0];     // 有列出來的轉乘一定比直達快
     const bikeFaster = !!bike && (!bestBus || bike.total + 2 <= bestBus.total);
     // 下雨或快下雨時，有公車就推薦公車；只有騎車能到時仍列出，但會提醒
     const bikeWins = bikeFaster && !(rain && rain.wet && bestBus);
     const pick = bikeWins ? bike : (bestBus || all[0] || null);
-    return { bus, bike, walk, all, bestBus, bikeFaster, bikeWins, pick, rain };
+    return { bus, transfer, bike, walk, all, bestBus, bikeFaster, bikeWins, pick, rain };
   }
 
   async function refresh(){
     const [E, B, Y] = await Promise.all([TP.gz('GetEstimateTime'), TP.gz('GetBusData'), TP.youbike().catch(() => bikes)]);
-    eta = new Map(E.map(e => [e.StopID, +e.EstimateTime])); etaAt = Date.now();
+    eta = new Map(E.map(e => [e.StopID, +e.EstimateTime])); etaAt = Date.now(); arrMemo = new Map();
     const sum = new Map(); let all = 0, n = 0;
     for (const b of B) {
       if (b.DutyStatus !== '1' || b.RouteID === '0') continue;
@@ -174,7 +296,7 @@ const TPPlan = (() => {
       list.sort((a, b) => a.seq - b.seq);
       const cum = [0];
       list.forEach((s, i) => { s.i = i; if (i) cum.push(cum[i - 1] + dist(list[i - 1], s)); });
-      lines.set(key, { cum });
+      lines.set(key, { cum, stops: list });
       allStops.push(...list);
     }
   }
