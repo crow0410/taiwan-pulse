@@ -225,7 +225,10 @@ a.board-row:focus-visible{outline:3px solid var(--lit);outline-offset:2px}
   if (ids.length) { $('favRoutes').hidden = false; $('favRoutes').innerHTML = '<span class="loading" style="font-size:14px">讀取路線中…</span>'; }
 
   function tripHTML(f, p){
-    const { bestBus: bus, bike, pick, rain } = p;
+    const { bestBus: bus, bike, pick, rain, mode, later } = p;
+    const name = o => o.kind === 'transfer' ? o.legs.map(l => esc(l.r.name)).join(' 轉 ') : esc(o.r.name);
+    if (!pick && mode !== 'bike' && later.length) return `<li><a class="card" href="${href(f)}" style="--c:var(--bus)">${od(f)}<span class="trip-rec">搭 ${name(later[0])}${later[0].first ? ` · 首班 ${later[0].first}` : ''}</span><span class="trip-sub"><span class="s">現在沒有公車</span></span></a></li>`;
+    if (!pick && mode !== 'all') return shell(f, `<span class="trip-rec">${mode === 'bus' ? '搭公車直達或轉一次車都到不了' : '附近沒有可借、可還的 YouBike 站'}</span><span class="trip-sub">規劃頁現在設成${mode === 'bus' ? '只搭公車' : '只騎車'}</span>`, 'wait');
     if (!pick) return shell(f, `<span class="trip-rec">搭公車直達或轉一次車都到不了，附近也沒有可借、可還的 YouBike 站</span><span class="trip-sub">目前沒有算捷運</span>`, 'wait');
     let rec, sub, c;
     if (pick.kind === 'bus') {
@@ -243,7 +246,7 @@ a.board-row:focus-visible{outline:3px solid var(--lit);outline-offset:2px}
       c = 'var(--bike)';
       const gain = bus ? Math.round(bus.total - bike.total) : 0;
       rec = `騎 YouBike ${gain > 0 ? `快 ${gain} 分` : `約 ${mins(bike.total)}`} · ${clock(bike.total)} 到`;
-      sub = `<span class="pill ${TP.bikeState(bike.a)[0]}">借車站 ${bike.a.rent} 輛</span><span class="pill ${bike.b.ret ? 'ok' : 'empty'}">還車站 ${bike.b.ret} 空位</span><span class="s">${esc(bike.a.name)} 借車</span>`;
+      sub = `<span class="pill ${TP.bikeState(bike.a)[0]}">借車站 ${bike.a.rent} 輛</span><span class="pill ${bike.b.ret ? 'ok' : 'empty'}">還車站 ${bike.b.ret} 空位</span><span class="s">${esc(bike.a.name)} 借車</span>${mode === 'all' && bus ? `<span class="s">公車 ${name(bus)} 約 ${mins(bus.total)}</span>` : ''}`;
     } else {
       c = 'var(--ink-2)';
       rec = `走路約 ${mins(pick.total)} · ${clock(pick.total)} 到`;
@@ -252,8 +255,8 @@ a.board-row:focus-visible{outline:3px solid var(--lit);outline-offset:2px}
     let wet = '';
     if (rain && rain.wet) {
       const gain = p.bikeFaster && bus ? Math.round(bus.total - bike.total) : 0;
-      wet = pick.kind === 'bus' || pick.kind === 'transfer' ? `${rain.text}，建議搭公車${gain > 0 ? `（騎車會快約 ${gain} 分）` : ''}`
-        : pick.kind === 'bike' ? `${rain.text}，這段沒有公車可搭，騎車記得穿雨衣` : `${rain.text}，記得帶傘`;
+      wet = pick.kind === 'bus' || pick.kind === 'transfer' ? `${rain.text}，${mode === 'bus' ? '記得帶傘' : '建議搭公車'}${mode === 'all' && gain > 0 ? `（騎車會快約 ${gain} 分）` : ''}`
+        : pick.kind === 'bike' ? `${rain.text}，${bus ? '' : '現在沒有公車可搭，'}騎車記得穿雨衣` : `${rain.text}，記得帶傘`;
       wet = `<span class="trip-rain">${esc(wet)}</span>`;
     }
     return `<li><a class="card" href="${href(f)}" style="--c:${c}">${od(f)}<span class="trip-rec">${rec}</span><span class="trip-sub">${sub}</span>${wet}</a></li>`;

@@ -4,9 +4,12 @@
    TPPlan.load()            載入路線、站牌（只抓一次）和即時資料，回傳 Promise
    TPPlan.refresh()         重新抓到站時間、公車速度、YouBike（約 30 秒一次）
    TPPlan.resolve(text)     完整站名 → 地點 {name,lng,lat}，不是完整站名就回傳 null
+   TPPlan.unsure(text)      這個站名是很少車的小站、又有大很多的站也像 → true，先問一下比較好
    TPPlan.suggest(text, n)  打的字 → 最像的 n 個地點 [{name, sub, lng, lat}]，台／臺、簡體、少打幾個字都找得到
-   TPPlan.plan(A, B)        非同步，回傳 { bus[], transfer[], bike, walk, all[], bestBus, bikeWins, pick, rain }
+   TPPlan.plan(A, B)        非同步，回傳 { bus[], transfer[], busAll[], later[], bike, walk, all[], bestBus, bikeWins, pick, rain, mode }
                             bus 是直達，transfer 是轉一次公車；bestBus 是兩種裡最快的（看 kind 分辨）
+                            busAll 是所有公車走法；later 是現在沒有公車時，有車的時候可以怎麼搭
+   TPPlan.mode(v)           想怎麼去：all 都比較、bus 只搭公車、bike 只騎車；給 v 就存起來（localStorage 'tp-plan-mode'）
    TPPlan.rainAt(p)         非同步，回傳 { wet, now, prob, mm, text } 或 null（天氣讀不到時）
    TPPlan.route(id)         路線資料 {name, dep, dest, ...}
    TPPlan.running(id)       這條路線現在幾輛車在跑
@@ -25,6 +28,7 @@ const TPPlan = (() => {
   const routes = new Map(), lines = new Map(), pathToRoute = new Map();
   let allStops = [], eta = new Map(), bikes = [], speedOf = new Map(), runCount = new Map(), citySpeed = 15, etaAt = 0;
   let staticP = null;
+  let closed = false;   // true：現在沒有公車，改算「有車的時候」怎麼搭，不看即時到站和營運時間
   const rainCache = new Map();
 
   const dist = (a, b) => Math.hypot((a.lng - b.lng) * 101000, (a.lat - b.lat) * 110540);
@@ -98,6 +102,13 @@ const TPPlan = (() => {
     return place(byName.get((text || '').trim())) || null;
   }
 
+  const nearBig = p => { const q = places.filter(q => q.r >= 5 && q.base !== p.base && dist(p, q) < 700).sort((a, b) => b.r - a.r)[0]; return q ? q.base : ''; };
+  // 打的字剛好是一個很少車的小站，但有大很多的站也像（打「西門」多半是要去捷運西門站）
+  function unsure(text){
+    const p = resolve(text) && byName.get(text.trim()); if (!p || p.r > 4) return false;
+    return places.some(q => q.r >= 10 && q.r >= p.r * 5 && score(p.key, q.key) >= 60 && dist(p, q) > NEAR);
+  }
+
   // 分數：開頭相同 > 中間出現 > 只在括號裡出現 > 字有照順序出現 > 有幾個字一樣
   function score(q, key){
     const at = key.indexOf(q);
@@ -131,7 +142,21 @@ const TPPlan = (() => {
     out.sort((a, b) => b.rank - a.rank);
     const good = out.filter(x => x.s >= 42);
     return (good.length ? good : out).slice(0, n).map(({ p, via }) => ({ ...place(p),
-      sub: [p.r ? `${p.r} 條公車` : '', p.g.bikes ? 'YouBike' : '', !p.r && p.g.area, p.far && p.near ? `近 ${p.near}` : '', via ? `站牌：${via}` : ''].filter(Boolean).join(' · ') }));
+      sub: [p.r ? `${p.r} 條公車` : '', p.g.bikes ? 'YouBike' : '', !p.r && p.g.area, (x => x ? `近 ${x}` : '')(p.far ? p.near : p.r && p.r <= 4 && p.first ? nearBig(p) : ''), via ? `站牌：${via}` : ''].filter(Boolean).join(' · ') }));
+  }
+
+  // 這個方向的首班車 "05:30"；現在是營運時間卻沒車的話回傳空字串
+  function firstBus(r, dir){
+    const h = r.hours && r.hours[dir], wk = [0, 6].includes(new Date().getDay()), a = h && (wk && h[2] ? h[2] : h[0]);
+    return /^\d{4}$/.test(a || '') && !inService(r, dir) ? `${a.slice(0, 2)}:${a.slice(2)}` : '';
+  }
+  const speedNow = route => closed ? 15 : Math.max(8, Math.min(22, speedOf.get(route) || citySpeed));
+  const more = d => d.length < 3 ? -20 : XGAIN;     // 直達不到三條時，慢 20 分鐘以內的轉乘也列出來當選擇
+  const MODES = ['all', 'bus', 'bike'];
+  function mode(v){
+    if (MODES.includes(v)) { try { localStorage.setItem('tp-plan-mode', v); } catch (_) {} return v; }
+    try { v = localStorage.getItem('tp-plan-mode'); } catch (_) {}
+    return MODES.includes(v) ? v : 'all';
   }
 
   function busOptions(A, B){
@@ -143,13 +168,13 @@ const TPPlan = (() => {
     for (const o of oNear) {
       const ds = dByKey.get(o.s.key); if (!ds) continue;
       const line = lines.get(o.s.key), r = routes.get(o.s.route);
-      const v = eta.get(o.s.id);
-      if (!inService(r, o.s.dir) && !(v >= 0)) continue;   // 有即時到站時間就以即時為準
+      const v = closed ? undefined : eta.get(o.s.id);
+      if (!closed && !inService(r, o.s.dir) && !(v >= 0)) continue;   // 有即時到站時間就以即時為準
       if (v === -2 || v === -3 || v === -4) continue;      // 交管不停靠、末班已過、今日未營運
       for (const d of ds) {
         if (d.s.i <= o.s.i) continue;
         const walk1 = o.d * 1.2 / WALK, walk2 = d.d * 1.2 / WALK;
-        const speed = Math.max(8, Math.min(22, speedOf.get(o.s.route) || citySpeed));
+        const speed = speedNow(o.s.route);
         const ride = (line.cum[d.s.i] - line.cum[o.s.i]) * 1.25 / (speed * 1000 / 60);
         let wait, note = '';
         if (v != null && v >= 0) {
@@ -171,7 +196,7 @@ const TPPlan = (() => {
 
   /* ---------- 轉一次公車 ---------- */
   // 每公尺要幾分鐘（和直達用同一套車速）
-  const pace = route => 1.25 / (Math.max(8, Math.min(22, speedOf.get(route) || citySpeed)) * 1000 / 60);
+  const pace = route => 1.25 / (speedNow(route) * 1000 / 60);
 
   // 這一站接下來幾班車各在幾秒後到（從資料抓下來那一刻起算）。
   // 官方每站只給「下一班」，所以往上游的站牌找：到站時間越往上游越小，突然變大的地方就是後面那班車。
@@ -197,6 +222,7 @@ const TPPlan = (() => {
   // t 分鐘後走到這一站，還要等多久；live 表示等的是現在已經在路上的車
   function waitAt(stop, t, age){
     const v = eta.get(stop.id), r = routes.get(stop.route);
+    if (closed) return { wait: headway(r) / 2, live: false };
     if (v === -2 || v === -3 || v === -4) return null;
     const list = arrivals(stop.key, stop.i).map(s => (s - age) / 60), next = list.find(m => m >= t);
     if (next != null) return { wait: next - t, live: true };
@@ -216,7 +242,7 @@ const TPPlan = (() => {
       const cum = lines.get(s.key).cum[s.i] * pace(s.route);
       if (da <= NEAR) {
         const walk = da * 1.2 / WALK, w = waitAt(s, walk, age);
-        if (w && (eta.get(s.id) >= 0 || inService(routes.get(s.route), s.dir))) {
+        if (w && (closed || eta.get(s.id) >= 0 || inService(routes.get(s.route), s.dir))) {
           (first.get(s.key) || first.set(s.key, []).get(s.key)).push({ s, walk, ...w, score: walk + w.wait - cum });
         }
       }
@@ -274,10 +300,10 @@ const TPPlan = (() => {
   }
 
   // 只留值得看的：要比直達快一截、比走路快，而且不要同一條路線一直重複
-  function pickTransfers(list, bestDirect, walk){
+  function pickTransfers(list, bestDirect, walk, gain = XGAIN){
     const used = new Map(), out = [], max = bestDirect ? 2 : 4;
     for (const t of list) {
-      if (out.length >= max || (bestDirect && t.total > bestDirect.total - XGAIN)) break;
+      if (out.length >= max || (bestDirect && t.total > bestDirect.total - gain)) break;
       if (walk && t.total >= walk.total) break;
       const ids = t.legs.map(l => l.route);
       if (ids.some(id => used.get(id) >= 2)) continue;
@@ -325,14 +351,25 @@ const TPPlan = (() => {
   async function plan(A, B){
     const [rain] = await Promise.all([rainAt(A)]);
     const direct = busOptions(A, B), bus = direct.slice(0, 6), bike = bikeOption(A, B), walk = walkOption(A, B);
-    const transfer = pickTransfers(transferOptions(A, B, direct), bus[0], walk);
+    const changes = transferOptions(A, B, direct), transfer = pickTransfers(changes, bus[0], walk);
+    const byTime = (a, b) => a.total - b.total;
+    const busAll = [bus, pickTransfers(changes, bus[0], null, more(bus))].flat().sort(byTime);   // 只看公車時，比走路慢的也列
+    let later = [];
+    if (!busAll.length) {
+      closed = true;
+      try {
+        const d = busOptions(A, B), t = pickTransfers(transferOptions(A, B, d), d[0], null, more(d));
+        later = [d.slice(0, 4), t].flat().sort(byTime).map(o => ({ ...o, later: true, note: '', tight: '', eta: null, first: (o.legs || [o]).map(l => firstBus(l.r, l.dir)).sort().pop() }));
+      } finally { closed = false; }
+    }
     const all = [bus, transfer, bike, walk].flat().filter(Boolean).sort((a, b) => a.total - b.total);
     const bestBus = transfer[0] || bus[0];     // 有列出來的轉乘一定比直達快
     const bikeFaster = !!bike && (!bestBus || bike.total + 2 <= bestBus.total);
     // 下雨或快下雨時，有公車就推薦公車；只有騎車能到時仍列出，但會提醒
-    const bikeWins = bikeFaster && !(rain && rain.wet && bestBus);
-    const pick = bikeWins ? bike : (bestBus || all[0] || null);
-    return { bus, transfer, bike, walk, all, bestBus, bikeFaster, bikeWins, pick, rain };
+    const want = mode();
+    const bikeWins = want === 'bike' ? !!bike : want !== 'bus' && bikeFaster && !(rain && rain.wet && bestBus);
+    const pick = want === 'bus' ? busAll[0] || null : bikeWins ? bike : want === 'bike' ? null : (bestBus || all[0] || null);
+    return { mode: want, busAll, later, bus, transfer, bike, walk, all, bestBus, bikeFaster, bikeWins, pick, rain };
   }
 
   async function refresh(){
@@ -381,7 +418,7 @@ const TPPlan = (() => {
   }
 
   return {
-    load, refresh, resolve, suggest, plan, rainAt, mins, clock,
+    load, refresh, resolve, suggest, unsure, plan, mode, rainAt, mins, clock,
     route: id => routes.get(id),
     running: id => runCount.get(id) || 0,
     favTrips: () => readList('tp-fav-trips'),
