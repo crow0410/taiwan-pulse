@@ -250,7 +250,7 @@ function menu(){
 R.playMenu = menu; R.playDebug = () => ({ phase, S: G && G.S, G, me, level, put, choose, N });
 
 const first = document.getElementById('rsShow');
-if (first) { const b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.id = 'rsPlay'; b.textContent = '跟電腦對打'; first.parentNode.insertBefore(b, first); first.textContent = '看 60 秒演出';
+if (first) { const b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.id = 'rsPlay'; b.textContent = '跟電腦對打'; first.parentNode.insertBefore(b, first);
   const lab = first.closest('.rs-two').previousElementSibling; if (lab) lab.textContent = '尖峰對決：車流對壅塞（有音效）';
   b.addEventListener('click', () => { if (R.running || (window.BATTLE && BATTLE.running)) return; if (!buses.length) { const n = document.getElementById('rsNote'); n.hidden = false; setTimeout(() => { n.hidden = true; }, 4000); return; } menu(); }); }
 

@@ -315,6 +315,6 @@ BT.playMenu = menu; BT.playDebug = () => ({ phase, S: G && G.S, me, level, act, 
 
 /* 面板上的按鈕：放在這個特效的最前面 */
 const first = document.getElementById('btFight');
-if (first) { const b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.id = 'btPlay'; b.textContent = '跟電腦對打'; first.parentNode.insertBefore(b, first); first.textContent = '看 60 秒演出'; b.addEventListener('click', () => { if (!BT.running && !(window.RUSH && RUSH.running)) menu(); });
+if (first) { const b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.id = 'btPlay'; b.textContent = '跟電腦對打'; first.parentNode.insertBefore(b, first); b.addEventListener('click', () => { if (!BT.running && !(window.RUSH && RUSH.running)) menu(); });
   const lab = first.closest('.fx-item').querySelector('.label'); if (lab) lab.textContent = '信義區對決：五條悟對宿儺（有音效）'; }
 })();
