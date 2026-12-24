@@ -105,9 +105,12 @@ function damp(s, target, time, dt, maxSpeed = Infinity){
 
 /* ================= 跟車 ================= */
 const sx = { x: 0, v: 0 }, sy = { x: 0, v: 0 }, sb = { x: 0, v: 0 };   // 看的那一點（公尺，相對 F.org）和方位角
-const F = { on: false, id: null, t0: 0, dur: 0, from: null, dip: 0, look: null, org: null, last: 0, barAt: 0 };
+const sz = { x: 0, v: 0 };   // 跟車時使用者自己縮放了多少（zoom 級數，相對 followZoom）
+const F = { on: false, id: null, t0: 0, dur: 0, from: null, dip: 0, look: null, org: null, last: 0, barAt: 0, zoomBy: 0 };
 const followZoom = () => isPhone() ? 17.4 : 17.8;
-const FOLLOW_PITCH = 68, FOLLOW_ELEV = .3;
+const FOLLOW_PITCH = 68, FOLLOW_ELEV = .3, FOLLOW_ZMIN = 13;
+function zoomFollow(d){ F.zoomBy = clamp(F.zoomBy + d, FOLLOW_ZMIN - followZoom(), map.getMaxZoom() - followZoom()); }
+const followPitch = z => 45 + (FOLLOW_PITCH - 45) * clamp((z - FOLLOW_ZMIN) / 3);   // 拉遠時鏡頭抬高一點，才看得到周圍
 let elevRaf = 0;
 function restoreElev(){   // 跟車結束：柱子慢慢長回原本高度
   cancelAnimationFrame(elevRaf);
@@ -229,6 +232,7 @@ function startFollow(id){
   F.from = { look: [c.lng, c.lat], zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() };
   F.look = [...b.pos]; F.org = [...b.pos];
   sx.x = sx.v = sy.x = sy.v = sb.v = 0; sb.x = aimOf(st);
+  sz.x = sz.v = F.zoomBy = 0;
   // 車離畫面很遠時先拉高一點再過去，像 flyTo 一樣
   const dPx = distM(F.from.look, F.look) / (40075016.686 * Math.cos(c.lat * RAD) / (512 * Math.pow(2, F.from.zoom)));
   const room = .45 * Math.min(innerWidth, innerHeight);
@@ -249,7 +253,7 @@ function stopFollow(why){
   else hideBar();
   if (why === 'user' || why === 'other') return;    // 使用者或頁面自己在動鏡頭，不去搶
   const z = map.getZoom();
-  map.easeTo({ center: F.look, zoom: z - 1.5, pitch: 55, bearing: map.getBearing(),
+  map.easeTo({ center: F.look, zoom: Math.min(z, Math.max(z - 1.5, 15.5)), pitch: 55, bearing: map.getBearing(),
     duration: reduced() ? 0 : 1500, easing: easeOut });
 }
 
@@ -268,9 +272,11 @@ function tick(now){
   // 街道高度時 YouBike 柱子會整根擋在鏡頭前，跟車時壓低（render 在 frame 之後就會畫）
   ybElevK = reduced() ? FOLLOW_ELEV : ybElevK + (FOLLOW_ELEV - ybElevK) * (1 - Math.exp(-dt / .45));
 
-  const u = F.dur ? clamp((now - F.t0) / F.dur) : 1, e = smoother(u), fr = F.from, Z = followZoom();
+  const u = F.dur ? clamp((now - F.t0) / F.dur) : 1, e = smoother(u), fr = F.from;
+  if (reduced()) sz.x = F.zoomBy; else damp(sz, F.zoomBy, .16, dt);
+  const Z = followZoom() + sz.x, P = followPitch(Z);
   let look, zoom, pitch, bearing, off;
-  if (u >= 1) { look = F.look; zoom = Z; pitch = FOLLOW_PITCH; bearing = sb.x; off = 1 / 6; }
+  if (u >= 1) { look = F.look; zoom = Z; pitch = P; bearing = sb.x; off = 1 / 6; }
   else {
     zoom = fr.zoom + (Z - fr.zoom) * e - F.dip * Math.sin(Math.PI * Math.min(1, u * 1.1));
     // 往裡推的時候用「盯著目標放大」的路徑，目標在畫面上不會亂飄；要先拉高時中心提早走
@@ -280,7 +286,7 @@ function tick(now){
     pc = clamp(pc);
     look = [fr.look[0] + (F.look[0] - fr.look[0]) * pc, fr.look[1] + (F.look[1] - fr.look[1]) * pc];
     const ep = smoother(clamp((u - .12) / .88));
-    pitch = fr.pitch + (FOLLOW_PITCH - fr.pitch) * ep;
+    pitch = fr.pitch + (P - fr.pitch) * ep;
     bearing = fr.bearing + angDiff(fr.bearing, sb.x) * ep;
     off = ep / 6;
   }
@@ -414,7 +420,19 @@ const canvasBox = map.getCanvasContainer();
 const grab = e => { if (F.on && (e.type !== 'pointerdown' || e.isPrimary)) stopFollow('user'); };
 canvasBox.addEventListener('pointerdown', grab, { capture: true, passive: true });
 canvasBox.addEventListener('touchstart', grab, { capture: true, passive: true });
-canvasBox.addEventListener('wheel', grab, { capture: true, passive: true });
+// 滾輪和右上角的 + - 只改跟車的遠近，不取消跟隨；事件不往下傳，免得 MapLibre 自己縮放時把鏡頭搶走
+canvasBox.addEventListener('wheel', e => {
+  if (!F.on) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const px = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaMode === 2 ? e.deltaY * innerHeight : e.deltaY;
+  zoomFollow(clamp(-px / (e.ctrlKey ? 60 : 450), -1, 1));
+}, { capture: true, passive: false });
+addEventListener('click', e => {
+  const b = F.on && e.target.closest && e.target.closest('.maplibregl-ctrl-zoom-in,.maplibregl-ctrl-zoom-out');
+  if (!b) return;
+  e.stopImmediatePropagation();
+  zoomFollow(b.classList.contains('maplibregl-ctrl-zoom-in') ? 1 : -1);
+}, { capture: true });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && F.on) stopFollow('esc'); });
 addEventListener('resize', () => { if (bar.classList.contains('on')) placeBar(); });
 
