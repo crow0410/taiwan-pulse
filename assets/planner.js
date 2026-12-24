@@ -3,8 +3,8 @@
 
    TPPlan.load()            載入路線、站牌（只抓一次）和即時資料，回傳 Promise
    TPPlan.refresh()         重新抓到站時間、公車速度、YouBike（約 30 秒一次）
-   TPPlan.resolve(text)     站名 → 地點 {name,lng,lat}，找不到回傳 null
-   TPPlan.names()           所有站名（給 datalist 用）
+   TPPlan.resolve(text)     完整站名 → 地點 {name,lng,lat}，不是完整站名就回傳 null
+   TPPlan.suggest(text, n)  打的字 → 最像的 n 個地點 [{name, sub, lng, lat}]，台／臺、簡體、少打幾個字都找得到
    TPPlan.plan(A, B)        非同步，回傳 { bus[], transfer[], bike, walk, all[], bestBus, bikeWins, pick, rain }
                             bus 是直達，transfer 是轉一次公車；bestBus 是兩種裡最快的（看 kind 分辨）
    TPPlan.rainAt(p)         非同步，回傳 { wet, now, prob, mm, text } 或 null（天氣讀不到時）
@@ -22,7 +22,7 @@ const TPPlan = (() => {
   const XGAIN = 3;      // 轉乘至少要比直達快幾分鐘才列出來
   const RAIN_KEEP = 10 * 60000;   // 天氣預報快取 10 分鐘
 
-  const routes = new Map(), lines = new Map(), stations = new Map(), pathToRoute = new Map();
+  const routes = new Map(), lines = new Map(), pathToRoute = new Map();
   let allStops = [], eta = new Map(), bikes = [], speedOf = new Map(), runCount = new Map(), citySpeed = 15, etaAt = 0;
   let staticP = null;
   const rainCache = new Map();
@@ -50,11 +50,88 @@ const TPPlan = (() => {
     return +a <= +b ? t >= +a && t <= +b : t >= +a || t <= +b;
   }
 
+  /* ---------- 找站名 ---------- */
+  // 站名裡出現的繁體字和對應的簡體字，比對時一律換成簡體，繁簡、台臺都能通
+  const T = '蘆總陽爺廟國電視學東興華車監軟體園區運匯場寧權醫龍門內樓長榮時報廣橋復壽淵聯動錦機臺網輔試莊徑財頭導創義郵懷頂羅廈觀紀館雙職環樹業兒鎮貨礦經貿灣宮師貴寶慶愛眾衛訓練雲協會濟將軍嶺舊鷺賢圓廠銘傳誠劍藝覽樂陸揮閒強麗農萬護稅漢進崙檳務錫養語蘭際營處齊綜銀號來島飾貞濱倫隊涼碼鈕釦庫線靈臨禪圍吳開鄰豐漁黃飲實溫圖書憲飯術穀鄭張戲簡啟聰剝臥鳳雛發磚饒週馬賓癆連暫腳駐適議紹賴僑敘烏滬繡瑤製璉產順靜專櫚親貓纜柵員喬購關綠戶積棲鋼勞糧踐題溝錢婦劇許媽風遠甌螢勢歷邊祿盤嗇輕軌變淨豬過陳鵝診迴達聖晉巖恆葉範獅崗無紅應勝鄉熱別絹絲遊擷燒楓瀨撫橫鐘紗闊祐歡亞滿萊歲鴨費極爐飛駝維閱跡楊設凍駕計資薈齡爾櫃雞倉覺當氣澗鶴潔態壺劉災夢麥彌獸棧魚煙鱒籟屬廳鷥遼辦願凱悅驗鯉帥縣藍間聽調棟續剛彎糶欄龜側億訊數蔣歸綏轉陰蓮聲濕說築輝籃儀選孫貫級詔輪統藥瑪戰蜆碩噴閣賽鵬壓鐵兩與檔禮鳴', S = '芦总阳爷庙国电视学东兴华车监软体园区运汇场宁权医龙门内楼长荣时报广桥复寿渊联动锦机台网辅试庄径财头导创义邮怀顶罗厦观纪馆双职环树业儿镇货矿经贸湾宫师贵宝庆爱众卫训练云协会济将军岭旧鹭贤圆厂铭传诚剑艺览乐陆挥闲强丽农万护税汉进仑槟务锡养语兰际营处齐综银号来岛饰贞滨伦队凉码钮扣库线灵临禅围吴开邻丰渔黄饮实温图书宪饭术谷郑张戏简启聪剥卧凤雏发砖饶周马宾痨连暂脚驻适议绍赖侨叙乌沪绣瑶制琏产顺静专榈亲猫缆栅员乔购关绿户积栖钢劳粮践题沟钱妇剧许妈风远瓯萤势历边禄盘啬轻轨变净猪过陈鹅诊回达圣晋岩恒叶范狮岗无红应胜乡热别绢丝游撷烧枫濑抚横钟纱阔佑欢亚满莱岁鸭费极炉飞驼维阅迹杨设冻驾计资荟龄尔柜鸡仓觉当气涧鹤洁态壶刘灾梦麦弥兽栈鱼烟鳟籁属厅鸶辽办愿凯悦验鲤帅县蓝间听调栋续刚弯粜栏龟侧亿讯数蒋归绥转阴莲声湿说筑辉篮仪选孙贯级诏轮统药玛战蚬硕喷阁赛鹏压铁两与档礼鸣';
+  const simp = new Map([...T].map((c, i) => [c, [...S][i]]));
+  const norm = s => [...s.normalize('NFKC').toLowerCase()].map(c => simp.get(c) || c).join('')
+    .replace(/[\u3100-\u312f\u02c7\u02ca\u02cb\u02d9]/g, '').replace(/[^\p{L}\p{N}]/gu, '').replace(/火车站/g, '车站');
+  const baseOf = n => n.replace(/[(（][^()（）]*[)）]\s*$/, '').trim() || n;
+  const SAME = 450;      // 同名的站牌在多近以內算同一個地方
+
+  // 把同一個地方的站牌（松山高中(基隆路)、松山高中(松隆)…）併成一筆；同名但在不同地方的分開
+  let places = [], byName = new Map(), placesFor = null;
+  function buildPlaces(){
+    if (placesFor === bikes) return;
+    placesFor = bikes;
+    const groups = new Map(), add = (name, p, route) => {
+      const base = baseOf(name), list = groups.get(base) || groups.set(base, []).get(base);
+      let g = list.find(g => dist(g, p) <= SAME);
+      if (!g) list.push(g = { lng: p.lng, lat: p.lat, n: 0, routes: new Set(), bikes: 0, names: new Map(), area: '' });
+      if (route) { g.lng = (g.lng * g.n + p.lng) / (g.n + 1); g.lat = (g.lat * g.n + p.lat) / (g.n + 1); g.n++; g.routes.add(route); }
+      else { g.bikes++; g.area = p.area; }
+      g.names.set(name, (g.names.get(name) || 0) + 1);
+    };
+    for (const s of allStops) add(s.name, s, s.route);
+    for (const b of bikes) add(b.name, b, 0);
+    places = [];
+    for (const [base, list] of groups) {
+      list.sort((a, b) => b.routes.size - a.routes.size);
+      list.forEach((g, i) => places.push({ base, name: base, g, split: list.length > 1, first: !i, far: !i && list.some(x => dist(x, g) > 1500), lng: g.lng, lat: g.lat, r: g.routes.size, key: norm(base), alias: [...g.names.keys()].filter(n => n !== base).map(n => [n, norm(n)]) }));
+    }
+    // 同名不同地方的，用附近最多車停的站來分辨
+    const big = places.filter(p => p.r >= 5);
+    for (const p of places) if (p.split) {
+      const near = big.filter(q => q.base !== p.base && dist(p, q) < 700).sort((a, b) => b.r - a.r)[0] || places.filter(q => q.base !== p.base).reduce((a, q) => { const d = dist(p, q); return !a || d < a.d ? { d, base: q.base } : a; }, null);
+      p.near = near ? near.base : '';
+      if (!p.first && p.near) p.name = `${p.base}（近 ${p.near}）`;
+    }
+    byName = new Map();
+    for (const p of places) if (!byName.has(p.name)) byName.set(p.name, p);
+    // 帶括號的原始站名也認得，收藏過的路程才不會失效
+    for (const p of places) for (const [n] of p.alias) if (!byName.has(n)) byName.set(n, { ...p, name: n });
+  }
+
+  const place = p => p && { name: p.name, lng: p.lng, lat: p.lat };
   function resolve(text){
-    text = (text || '').trim();
-    if (!text) return null;
-    if (stations.has(text)) return stations.get(text);
-    return [...stations.values()].filter(s => s.name.includes(text)).sort((a, b) => a.name.length - b.name.length)[0] || null;
+    buildPlaces();
+    return place(byName.get((text || '').trim())) || null;
+  }
+
+  // 分數：開頭相同 > 中間出現 > 只在括號裡出現 > 字有照順序出現 > 有幾個字一樣
+  function score(q, key){
+    const at = key.indexOf(q);
+    if (key === q) return 100;
+    if (at === 0) return 80;
+    if (at === 2 && key.startsWith('捷运')) return 80;
+    if (at > 0) return 60;
+    if (q.length < 2) return 0;
+    let i = 0; for (const c of key) if (c === q[i]) i++;
+    if (i === q.length) return 42;
+    let hit = 0; for (let k = 0; k < q.length - 1; k++) if (key.includes(q.slice(k, k + 2))) hit++;
+    const part = hit / (q.length - 1);
+    if (part >= .3) return 14 + part * 22;
+    if (q.length < 3) return 0;
+    const same = [...new Set(q)].filter(c => key.includes(c)).length / new Set(q).size;   // 打錯一兩個字
+    return same >= .6 ? 10 + same * 10 : 0;
+  }
+  function suggest(text, n = 8){
+    buildPlaces();
+    const q = norm(text || ''); if (!q) return [];
+    const m = q.match(/^(?!捷运)(.+?)捷运站?$/), qs = m ? [q, '捷运' + m[1] + '站'] : [q];
+    const out = [];
+    for (const p of places) {
+      let s = Math.max(...qs.map(q => score(q, p.key))), via = '';
+      for (const [name, key] of p.alias) for (const q of qs) {
+        const v = key === q ? 95 : key.includes(q) ? 50 : 0;
+        if (v > s) { s = v; via = name; }
+      }
+      if (s) out.push({ p, s, via, rank: s + Math.log2(1 + p.r) * 3 - Math.max(0, p.key.length - q.length) * .6 });
+    }
+    out.sort((a, b) => b.rank - a.rank);
+    const good = out.filter(x => x.s >= 42);
+    return (good.length ? good : out).slice(0, n).map(({ p, via }) => ({ ...place(p),
+      sub: [p.r ? `${p.r} 條公車` : '', p.g.bikes ? 'YouBike' : '', !p.r && p.g.area, p.far && p.near ? `近 ${p.near}` : '', via ? `站牌：${via}` : ''].filter(Boolean).join(' · ') }));
   }
 
   function busOptions(A, B){
@@ -288,10 +365,7 @@ const TPPlan = (() => {
       const dir = s.goBack === '1' ? 1 : 0, key = s.routeId * 2 + dir;
       const stop = { id: s.Id, route: s.routeId, dir, key, seq: s.seqNo, name: s.nameZh, lng: +(s.showLon || s.longitude), lat: +(s.showLat || s.latitude) };
       (byKey.get(key) || byKey.set(key, []).get(key)).push(stop);
-      if (!stations.has(stop.name)) stations.set(stop.name, { name: stop.name, lng: 0, lat: 0, n: 0 });
-      const st = stations.get(stop.name); st.lng += stop.lng; st.lat += stop.lat; st.n++;
     }
-    for (const st of stations.values()) { st.lng /= st.n; st.lat /= st.n; }
     for (const [key, list] of byKey) {
       list.sort((a, b) => a.seq - b.seq);
       const cum = [0];
@@ -307,8 +381,7 @@ const TPPlan = (() => {
   }
 
   return {
-    load, refresh, resolve, plan, rainAt, mins, clock,
-    names: () => [...stations.keys()].sort((a, b) => a.localeCompare(b, 'zh-Hant')),
+    load, refresh, resolve, suggest, plan, rainAt, mins, clock,
     route: id => routes.get(id),
     running: id => runCount.get(id) || 0,
     favTrips: () => readList('tp-fav-trips'),

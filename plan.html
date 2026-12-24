@@ -21,6 +21,22 @@
 .icon-btn:hover{color:var(--ink);background:var(--card2)}
 .icon-btn svg{width:20px;height:20px}
 .swap{height:44px;border-radius:50%}
+.combo{position:relative;min-width:0}
+.combo .input{padding-right:12px;text-overflow:ellipsis}
+.sug{position:absolute;z-index:25;top:calc(100% + 6px);left:0;width:max(100%,min(270px,72vw));box-sizing:border-box;margin:0;padding:6px;list-style:none;max-height:min(336px,46vh);overflow-y:auto;overscroll-behavior:contain;border:2px solid var(--line);border-radius:18px;background:var(--card);box-shadow:var(--shadow)}
+.sug[hidden]{display:none}
+.sug li,.pick button{display:flex;flex-direction:column;gap:1px;padding:8px 12px;border-radius:12px;cursor:pointer;font-size:16px;line-height:1.4}
+.sug li[aria-selected="true"],.sug li:hover{background:var(--card2)}
+.sug b{font-weight:500}
+.sug mark{background:none;color:var(--bus);font-weight:700}
+.sug small,.pick small{font-size:13px;color:var(--ink-2)}
+.sug .none{cursor:default;color:var(--ink-2);font-size:14px}
+.sug .none:hover{background:none}
+.pick h2{font-size:18px;margin:0 0 12px}
+.pick div{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,44%),1fr));gap:8px}
+.pick{scroll-margin-top:84px}
+.pick button{text-align:left;font:16px/1.4 var(--sans);color:var(--ink);background:var(--card);border:2px solid var(--line)}
+.pick button:hover{background:var(--card2)}
 .go-row{display:flex;gap:10px}
 .go-row .btn{flex:1}
 .fav-btn[aria-pressed="true"]{color:var(--warn-ink);border-color:var(--warn-ink)}
@@ -103,16 +119,15 @@
         <form class="card trip" id="form" autocomplete="off">
           <div class="fields">
             <div class="field"><label for="from">出發</label>
-              <div class="where"><input class="input" id="from" list="names" placeholder="站名，例如 公館" enterkeyhint="next">
+              <div class="where"><div class="combo"><input class="input" id="from" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="fromList" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="打幾個字，例如 松山" enterkeyhint="next"><ul class="sug" id="fromList" role="listbox" aria-label="像的站名" hidden></ul></div>
                 <button class="icon-btn" type="button" id="locate" aria-label="用我現在的位置當起點" title="用我現在的位置"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div></div>
-            <div class="field"><label for="to">抵達</label><input class="input" id="to" list="names" placeholder="站名，例如 臺北車站" enterkeyhint="go"></div>
+            <div class="field"><label for="to">抵達</label><div class="combo"><input class="input" id="to" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="toList" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="打幾個字，例如 台北車站" enterkeyhint="go"><ul class="sug" id="toList" role="listbox" aria-label="像的站名" hidden></ul></div></div>
           </div>
           <button class="icon-btn swap" type="button" id="swap" aria-label="起點和終點對調" title="對調"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v15M8 4L4.5 7.5M8 4l3.5 3.5M16 20V5M16 20l-3.5-3.5M16 20l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <div class="go-row" style="grid-column:1/-1">
             <button class="btn" type="submit">規劃</button>
             <button class="icon-btn fav-btn" type="button" id="favBtn" aria-pressed="false" aria-label="收藏這段路程" title="收藏這段路程" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.8l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
           </div>
-          <datalist id="names"></datalist>
         </form>
         <section class="favs" aria-labelledby="favH">
           <h2 id="favH">收藏的路程</h2>
@@ -244,16 +259,76 @@
   });
 
   /* ---------- 表單 ---------- */
+  let ready = false, waiting = false;
+  // 打的字不是完整站名：先問是哪一個，不要自己猜
+  function ask(id){
+    const text = $(id).value.trim(), list = text ? TPPlan.suggest(text, 12) : [], what = id === 'from' ? '出發' : '抵達';
+    from = to = null; busy++; $('favBtn').disabled = true;
+    if (!list.length) { $('results').innerHTML = `<p class="empty-state">${text ? `找不到像「${TP.esc(text)}」的站，換附近的路名、學校或捷運站試試。` : `還沒填${what}的站。`}</p>`; if (!text) $(id).focus(); }
+    else $('results').innerHTML = `<div class="card pick" data-for="${id}"><h2>${what}的「${TP.esc(text)}」是哪一個？</h2><div>${list.map(p => `<button type="button" data-name="${TP.esc(p.name)}">${TP.esc(p.name)}<small>${TP.esc(p.sub)}</small></button>`).join('')}</div></div>`;
+    if (innerWidth <= 900 && list.length) $('results').firstChild.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  $('results').addEventListener('click', e => {
+    const b = e.target.closest('.pick button'); if (!b) return;
+    $(b.closest('.pick').dataset.for).value = b.dataset.name; submit();
+  });
   function submit(){
+    closeAll();
+    if (!ready) { waiting = true; $('status').textContent = '站名還在讀取，好了會馬上規劃。'; return; }
     const A = $('from').value.trim() === '目前位置' && from && from.here ? from : TPPlan.resolve($('from').value);
     const B = TPPlan.resolve($('to').value);
-    if (!A || !B) { $('results').innerHTML = `<p class="empty-state">找不到「${TP.esc(!A ? $('from').value : $('to').value)}」這個站名，換個寫法試試，例如「台北車站」改成「臺北車站」。</p>`; return; }
+    if (!A) return ask('from');
+    if (!B) return ask('to');
     from = A; to = B;
-    if (!A.here) $('from').value = A.name;
-    $('to').value = B.name;
     plan();
     if (innerWidth <= 900) $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+
+  /* ---------- 邊打邊跳出像的站 ---------- */
+  const combos = {};
+  const closeAll = () => Object.values(combos).forEach(c => c.close());
+  function combo(id, picked){
+    const input = $(id), ul = $(id + 'List'); let list = [], at = -1;
+    const close = () => { ul.hidden = true; at = -1; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); };
+    const mark = (name, text) => {        // 打的字在站名裡出現時標出來
+      const i = text ? name.indexOf(text) : -1;
+      return i < 0 ? TP.esc(name) : TP.esc(name.slice(0, i)) + `<mark>${TP.esc(text)}</mark>` + TP.esc(name.slice(i + text.length));
+    };
+    function show(){
+      const text = input.value.trim().replace(/[\u3100-\u312f\u02c7\u02ca\u02cb\u02d9]+$/, '');   // 還沒選字的注音先不管
+      if (!text || text === '目前位置') return close();
+      at = -1; list = ready ? TPPlan.suggest(text, 10) : [];
+      ul.innerHTML = !ready ? '<li class="none">站名讀取中…</li>' : list.length
+        ? list.map((p, i) => `<li role="option" id="${id}-${i}" data-i="${i}" aria-selected="false"><b>${mark(p.name, text)}</b><small>${TP.esc(p.sub)}</small></li>`).join('')
+        : '<li class="none">沒有像的站，換附近的路名或捷運站試試</li>';
+      ul.hidden = false; ul.scrollTop = 0; input.setAttribute('aria-expanded', 'true'); input.removeAttribute('aria-activedescendant');
+    }
+    function move(d){
+      if (ul.hidden) show();
+      if (!list.length) return;
+      at = at < 0 ? (d > 0 ? 0 : list.length - 1) : (at + d + list.length) % list.length;
+      [...ul.children].forEach((li, i) => li.setAttribute('aria-selected', i === at));
+      ul.children[at].scrollIntoView({ block: 'nearest' }); input.setAttribute('aria-activedescendant', `${id}-${at}`);
+    }
+    const choose = i => { input.value = list[i].name; close(); picked(); };
+    input.addEventListener('input', show);
+    // 點進來就全選，直接打就能換一站（滑鼠放開會取消選取，所以在 click 再選一次）
+    let fresh = false;
+    input.addEventListener('focus', () => { fresh = true; input.select(); });
+    input.addEventListener('click', () => { if (fresh && input.selectionStart === input.selectionEnd) input.select(); fresh = false; });
+    input.addEventListener('blur', close);
+    input.addEventListener('keydown', e => {
+      if (e.isComposing || e.keyCode === 229) return;       // 正在選字，Enter 和方向鍵留給輸入法
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); move(e.key === 'ArrowDown' ? 1 : -1); }
+      else if (e.key === 'Escape') close();
+      else if (e.key === 'Enter' && !ul.hidden && at >= 0) { e.preventDefault(); choose(at); }
+    });
+    ul.addEventListener('mousedown', e => e.preventDefault());   // 點選單時輸入框不要失焦
+    ul.addEventListener('click', e => { const li = e.target.closest('[data-i]'); if (li) choose(+li.dataset.i); });
+    combos[id] = { close, show };
+  }
+  combo('from', () => { if ($('to').value.trim()) submit(); else $('to').focus(); });
+  combo('to', () => { if ($('from').value.trim()) { $('to').blur(); submit(); } else $('from').focus(); });
   $('form').addEventListener('submit', e => { e.preventDefault(); submit(); });
   $('swap').addEventListener('click', () => {
     if (from && from.here) { $('status').textContent = '目前位置只能當起點。'; return; }
@@ -276,11 +351,16 @@
     try {
       await TPPlan.load();
       stamp();
-      $('names').innerHTML = TPPlan.names().map(n => `<option value="${TP.esc(n)}"></option>`).join('');
+      ready = true;
+      const typing = document.activeElement && combos[document.activeElement.id];
       const q = new URLSearchParams(location.search);
-      if (q.get('from') && q.get('from') !== '目前位置') $('from').value = q.get('from');
-      if (q.get('to')) { $('to').value = q.get('to'); if ($('from').value) submit(); }
-      else if ($('from').value) $('to').focus();
+      if (waiting) submit();
+      else if (typing && document.activeElement.value) typing.show();     // 讀取時就開始打字的，把選單補上
+      else {
+        if (q.get('from') && q.get('from') !== '目前位置') $('from').value = q.get('from');
+        if (q.get('to')) { $('to').value = q.get('to'); if ($('from').value) submit(); }
+        else if ($('from').value) $('to').focus();
+      }
       setInterval(async () => { try { await TPPlan.refresh(); stamp(); plan(); } catch (_) {} }, 30000);
     } catch (e) {
       $('status').innerHTML = `<span class="err">讀取失敗（${TP.esc(e.message)}），請稍後重新整理。</span>`;
