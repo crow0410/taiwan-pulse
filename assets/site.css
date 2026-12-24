@@ -1,0 +1,245 @@
+/* 台北交通脈搏：共用樣式
+   風格：玩具台北街頭。白天是晴空藍，晚上是深藍，圓體字、厚實的按鈕，主角是會看路況變表情的小公車（assets/art.js）。
+   斷點：手機 ≤ 720px／平板 721–1100px／電腦 > 1100px
+   顏色的意思全站固定：藍＝公車、綠＝YouBike、黃＝主要按鈕、紅＝塞住或沒車 */
+:root{
+  /* day */
+  --bg:#EAF4FB; --bg2:#F6FBFE; --card:#FFFFFF; --card2:#DFEDF7;
+  --ink:#17324D; --ink-2:#4A6178; --line:#CADDEA;
+  --bus:#1766C9; --bike:#0B7D5A; --warn:#F2A91E; --red:#D8433A; --full:#5A63D8;
+  --bus-ink:#1257AE; --ok-ink:#0A6B4D; --warn-ink:#855000; --red-ink:#B02C24; --full-ink:#434BB8;
+  --on-accent:#FFFFFF; --on-ok:#FFFFFF;
+  --yolk:#FFC530; --yolk-edge:#DB9A00; --on-yolk:#17324D;
+  --bar-bg:rgb(246 251 254 / .88);
+  --shadow:0 12px 28px rgb(23 50 77 / .16);
+  /* tile fills */
+  --t-map:#BFE0F7; --t-plan:#FFE08A; --t-bike:#BDEBD5; --t-stop:#FFFFFF; --t-jam:#FFD0C7; --tire:#22364C;
+  /* street scene */
+  --s-sky:#BDE3F8; --s-hill1:#A6D3C8; --s-hill2:#7FC0A4; --s-far:#A3CBE2; --s-tower:#6DB9B0; --s-tower2:#8FD0C6;
+  --s-win:#E4F4FC; --s-line:#17324D; --s-road:#5B6E82; --s-lane:#F2F6F9; --s-walk:#D9DEDF; --s-kerb:#B7C0C5; --s-tree:#4FA873; --s-tree2:#3D8F60; --s-dim:1;
+  --sans:"Chiron GoRound TC","PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;
+  --mono:var(--sans);
+  --led:"DotGothic16","Chiron GoRound TC","Microsoft JhengHei",monospace;
+  --radius:22px;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+  --bg:#12203A; --bg2:#172947; --card:#1B2F52; --card2:#28426D;
+  --ink:#F1F6FF; --ink-2:#B1C2DD; --line:#345079;
+  --bus:#74B8FF; --bike:#55D2A6; --warn:#FFC04D; --red:#FF8178; --full:#A5AEFF;
+  --bus-ink:#A6D2FF; --ok-ink:#86E6C5; --warn-ink:#FFD07A; --red-ink:#FFA9A2; --full-ink:#C3C9FF;
+  --on-accent:#0C1C33; --on-ok:#0A2119;
+  --yolk:#FFC530; --yolk-edge:#C98B00; --on-yolk:#17324D;
+  --bar-bg:rgb(18 32 58 / .88);
+  --shadow:0 14px 32px rgb(4 10 24 / .45);
+  --t-map:#1F4470; --t-plan:#F3C04A; --t-bike:#5CC49C; --t-stop:#1B2F52; --t-jam:#F0948A; --tire:#D3DFEF;
+  --s-sky:#1A2F57; --s-hill1:#23456A; --s-hill2:#1F4F5C; --s-far:#29497A; --s-tower:#3A7F86; --s-tower2:#4B959A;
+  --s-win:#FFD977; --s-line:#0B1730; --s-road:#2A3853; --s-lane:#8FA2C2; --s-walk:#3F5070; --s-kerb:#33425F; --s-tree:#2B6B57; --s-tree2:#225747; --s-dim:.62;
+  color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#12203A; --bg2:#172947; --card:#1B2F52; --card2:#28426D;
+  --ink:#F1F6FF; --ink-2:#B1C2DD; --line:#345079;
+  --bus:#74B8FF; --bike:#55D2A6; --warn:#FFC04D; --red:#FF8178; --full:#A5AEFF;
+  --bus-ink:#A6D2FF; --ok-ink:#86E6C5; --warn-ink:#FFD07A; --red-ink:#FFA9A2; --full-ink:#C3C9FF;
+  --on-accent:#0C1C33; --on-ok:#0A2119;
+  --yolk:#FFC530; --yolk-edge:#C98B00; --on-yolk:#17324D;
+  --bar-bg:rgb(18 32 58 / .88);
+  --shadow:0 14px 32px rgb(4 10 24 / .45);
+  --t-map:#1F4470; --t-plan:#F3C04A; --t-bike:#5CC49C; --t-stop:#1B2F52; --t-jam:#F0948A; --tire:#D3DFEF;
+  --s-sky:#1A2F57; --s-hill1:#23456A; --s-hill2:#1F4F5C; --s-far:#29497A; --s-tower:#3A7F86; --s-tower2:#4B959A;
+  --s-win:#FFD977; --s-line:#0B1730; --s-road:#2A3853; --s-lane:#8FA2C2; --s-walk:#3F5070; --s-kerb:#33425F; --s-tree:#2B6B57; --s-tree2:#225747; --s-dim:.62;
+  color-scheme:dark;
+}
+@media (prefers-contrast:more){
+  :root{ --line:#6F889C; --ink-2:#2F475E }
+  :root[data-theme="dark"]{ --line:#8CA6CE; --ink-2:#DCE6F6 }
+}
+@media (prefers-contrast:more) and (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){ --line:#8CA6CE; --ink-2:#DCE6F6 }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 var(--sans)}
+a{color:inherit}
+img,svg{max-width:100%}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--bus);outline-offset:3px;border-radius:6px}
+.num{font-variant-numeric:tabular-nums}
+.wrap{max-width:1180px;margin:0 auto;padding-left:max(20px,env(safe-area-inset-left));padding-right:max(20px,env(safe-area-inset-right))}
+
+/* ---------- header & navigation (functional layer: the only translucent surfaces) ---------- */
+.site-head{position:sticky;top:0;z-index:30;background:var(--bar-bg);-webkit-backdrop-filter:blur(24px) saturate(1.4);backdrop-filter:blur(24px) saturate(1.4);border-bottom:0}
+.site-head .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;height:64px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;font-weight:800;font-size:18px;white-space:nowrap}
+.brand svg{width:36px;height:36px;flex:none}
+.nav{display:flex;gap:2px}
+.nav a{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:999px;text-decoration:none;color:var(--ink-2);font-size:15px;white-space:nowrap;transition:background-color .15s,color .15s}
+.nav a:hover{color:var(--ink);background:var(--card2)}
+.nav a[aria-current]{color:var(--on-yolk);background:var(--yolk);font-weight:700}
+.menu-btn{display:none}
+.head-end{display:flex;align-items:center;gap:8px}
+.theme-btn{flex:none;width:40px;height:40px;display:grid;place-items:center;border-radius:50%;border:0;background:var(--card2);color:var(--ink);cursor:pointer}
+.theme-btn:hover{color:var(--ink);background:var(--card2)}
+.theme-btn svg{width:20px;height:20px}
+@media (pointer:coarse){ .theme-btn{width:44px;height:44px} }
+
+/* bus section switcher: 路線／站牌／塞車熱點 — a segmented control, not more tabs */
+.seg{display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:4px;margin:0 0 20px;border-radius:18px;background:var(--card2)}
+.seg a{display:flex;align-items:center;justify-content:center;min-height:40px;padding:0 20px;border-radius:14px;text-decoration:none;color:var(--ink-2);font-size:15px;white-space:nowrap}
+.seg a:hover{color:var(--ink)}
+.seg a[aria-current="page"]{background:var(--card);color:var(--ink);font-weight:700;box-shadow:0 2px 0 var(--line)}
+
+/* ---------- type & blocks ---------- */
+h1,h2,h3{margin:0;line-height:1.25;text-wrap:balance}
+.page-title{font-size:clamp(32px,4.8vw,48px);font-weight:800}
+.lede{font-size:clamp(16px,1.6vw,18px);color:var(--ink-2);max-width:42em;margin:10px 0 0}
+/* status line above a title: plain words, quiet colour, no tracking */
+.eyebrow{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink-2);margin:0 0 6px}
+.eyebrow::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--bike);flex:none}
+.section{padding-block:clamp(28px,4vw,48px)}
+.section-h{display:flex;align-items:flex-end;justify-content:space-between;gap:16px 32px;margin-bottom:24px}
+.section-h > div:first-child{min-width:0}
+/* the little scene beside each page title, drawn by assets/art.js */
+.page-art{flex:none;width:clamp(200px,28vw,320px);align-self:flex-end;margin-bottom:-8px}
+.page-art svg{display:block;width:100%;height:auto;overflow:visible}
+.section-h h2{font-size:clamp(22px,3vw,28px)}
+
+/* auto-fit grid: 4 → 3 → 2 → 1 columns as the screen narrows */
+.grid{display:grid;gap:clamp(12px,2vw,20px);grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--min,240px)),1fr))}
+.card{background:var(--card);border:2px solid var(--line);border-radius:var(--radius);padding:clamp(18px,2.4vw,26px);min-width:0}
+a.card{display:flex;flex-direction:column;gap:8px;text-decoration:none;transition:border-color .15s,background-color .15s}
+a.card:hover{border-color:var(--ink-2)}
+.card h3{font-size:19px}
+.card p{margin:0;color:var(--ink-2);font-size:15px}
+.card .go{margin-top:auto;padding-top:8px;color:var(--bus);font-size:15px;font-weight:500}
+.tag{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--c);margin-right:8px;vertical-align:1px}
+
+/* live numbers: the number is the hero, a small coloured key ties it to the map legend */
+.stat-card{display:flex;flex-direction:column;gap:2px}
+.stat-card b{font:800 clamp(30px,4vw,42px)/1.15 var(--sans);font-variant-numeric:tabular-nums}
+.stat-card span{display:flex;align-items:center;gap:8px;color:var(--ink-2);font-size:15px}
+.stat-card span::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--c,var(--bus));flex:none}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 22px;border-radius:16px;border:0;background:var(--yolk);color:var(--on-yolk);font:700 16px var(--sans);text-decoration:none;cursor:pointer;white-space:nowrap;
+  box-shadow:0 4px 0 var(--yolk-edge);transition:transform .08s ease-out,box-shadow .08s ease-out,background-color .15s}
+.btn:hover{background:color-mix(in srgb,var(--yolk) 86%,#fff)}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--yolk-edge)}
+.btn.ghost{background:var(--card);color:var(--ink);box-shadow:inset 0 0 0 2px var(--line),0 4px 0 var(--line)}
+.btn.ghost:hover{background:var(--card2)}
+.btn.ghost:active{box-shadow:inset 0 0 0 2px var(--line),0 1px 0 var(--line)}
+.btn-row{display:flex;flex-wrap:wrap;gap:12px}
+
+/* ---------- form controls ---------- */
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.field label{font-size:14px;color:var(--ink-2)}
+.input,.select{height:48px;width:100%;padding:0 16px;border-radius:16px;border:2px solid var(--line);background:var(--card);color:var(--ink);font:16px var(--sans)}
+.check{display:inline-flex;align-items:center;gap:8px;min-height:46px;color:var(--ink-2);font-size:15px;cursor:pointer}
+.input:focus-visible,.select:focus-visible{outline:3px solid var(--bus);outline-offset:0;border-radius:16px}
+.input::placeholder{color:var(--ink-2);opacity:.85}
+.check input{width:20px;height:20px;accent-color:var(--bike)}
+.toolbar{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));align-items:end;margin-bottom:16px}
+
+/* ---------- responsive table: rows become cards on phones ---------- */
+.table-wrap{border:2px solid var(--line);border-radius:var(--radius);overflow:hidden;background:var(--card)}
+.rtable{width:100%;border-collapse:collapse;font-size:15px}
+.rtable th{text-align:left;font-size:13px;font-weight:500;color:var(--ink-2);background:var(--bg2);padding:12px 16px;white-space:nowrap}
+.rtable td{padding:12px 16px;border-top:1px solid var(--line);vertical-align:middle}
+.rtable tbody tr:hover{background:var(--card2)}
+.rtable .r{text-align:right}
+@media (max-width:720px){
+  .table-wrap{border:0;border-radius:0;overflow:visible;background:none}
+  .rtable thead{display:none}
+  .rtable,.rtable tbody,.rtable tr,.rtable td{display:block;width:100%}
+  .rtable tr{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:6px 16px;margin-bottom:12px}
+  .rtable td{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line);text-align:right}
+  .rtable td:first-child{border-top:0;font-size:17px;font-weight:700;text-align:left}
+  .rtable td[data-label]::before{content:attr(data-label);color:var(--ink-2);font-size:14px;text-align:left}
+  .rtable td:first-child::before{display:none}
+  .rtable .r{text-align:right}
+}
+
+/* status pills: tinted background + matching ink, never colour alone (each has a word) */
+.pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap;background:var(--card2);color:var(--ink-2)}
+.pill.empty{background:color-mix(in srgb,var(--red) 16%,transparent);color:var(--red-ink)}
+.pill.low{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn-ink)}
+.pill.ok{background:color-mix(in srgb,var(--bike) 16%,transparent);color:var(--ok-ink)}
+.pill.full{background:color-mix(in srgb,var(--full) 18%,transparent);color:var(--full-ink)}
+/* arrival times: arriving = solid green (good news), within 3 min = amber, later = plain */
+.eta{font:700 13px/1 var(--sans);font-variant-numeric:tabular-nums;padding:6px 10px;border-radius:999px;background:var(--card2);color:var(--ink-2);white-space:nowrap}
+.eta.soon{background:var(--bike);color:var(--on-ok)}
+.eta.near{background:var(--warn);color:#1A1206}
+.eta.min{color:var(--ink)}
+
+/* simple horizontal bars */
+.bars{display:grid;gap:10px}
+.bar{display:grid;grid-template-columns:minmax(64px,90px) 1fr auto;gap:12px;align-items:center;font-size:14px}
+.bar i{display:block;height:14px;border-radius:7px;background:var(--c,var(--bike))}
+.bar .track{background:var(--card2);border-radius:7px;overflow:hidden}
+
+/* ---------- footer ---------- */
+.site-foot{border-top:2px solid var(--line);padding-block:28px calc(28px + env(safe-area-inset-bottom));color:var(--ink-2);font-size:14px}
+.site-foot .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px}
+.loading{color:var(--ink-2)}
+.err{color:var(--red-ink)}
+
+/* ---------- phone: app-style shell ---------- */
+.tabbar{display:none}
+@media (max-width:720px){
+  .nav{display:none}
+  /* the brand bar scrolls away; the floating tab bar is the only fixed control */
+  .site-head{position:static;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;border-bottom:0}
+  .site-head .wrap{height:52px}
+  .brand{font-size:16px}
+  body{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+  .tabbar{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);position:fixed;z-index:40;
+    left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));bottom:calc(10px + env(safe-area-inset-bottom));
+    padding:6px;border-radius:28px;background:var(--bar-bg);-webkit-backdrop-filter:blur(24px) saturate(1.4);backdrop-filter:blur(24px) saturate(1.4);
+    border:1px solid color-mix(in srgb,var(--ink) 12%,transparent);box-shadow:var(--shadow)}
+  .tabbar a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:54px;text-decoration:none;color:var(--ink-2);font-size:12px;border-radius:22px}
+  .tabbar svg{width:25px;height:25px}
+  .tabbar a[aria-current]{color:var(--on-yolk);font-weight:700;background:var(--yolk)}
+  .tabbar a[aria-current] svg *{fill:currentColor;fill-opacity:.18}
+  .section{padding-block:24px}
+  .section-h{margin-bottom:16px;gap:12px}
+  .page-art{width:128px;margin-bottom:0}
+  .seg{display:grid;width:100%}
+  .seg a{padding:0 8px}
+  /* card rows become sideways swipe carousels; the next card peeking in is the hint */
+  .grid.snap{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;margin-inline:-20px;padding:2px 20px 8px;scroll-padding-inline:20px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .grid.snap::-webkit-scrollbar{display:none}
+  .grid.snap > *{flex:0 0 72%;scroll-snap-align:start}
+  .desktop-only{display:none!important}
+}
+.swipe-hint{display:none!important}
+@media (min-width:721px){ .phone-only{display:none!important} }
+@media (max-width:1100px){ .wide-only{display:none!important} }
+/* touch screens: small chips and links grow to a comfortable 44px target */
+@media (pointer:coarse){
+  .chip{min-height:44px}
+  .seg a{min-height:40px}
+}
+
+/* accessibility settings */
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+@media (prefers-reduced-transparency:reduce){
+  .site-head,.tabbar{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:var(--bg2)!important}
+}
+@media (prefers-contrast:more){
+  .site-head,.tabbar{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:var(--bg2)!important;border-color:var(--line)!important}
+  .card,.table-wrap{border-width:2px}
+}
+
+/* ---------- the little bus (assets/art.js) ---------- */
+.tbus{display:block;overflow:visible}
+.tbus .wheel{transform-box:fill-box;transform-origin:center}
+.tbus.run .wheel{animation:wheel var(--spin,1s) linear infinite}
+.tbus.run .shell{animation:bob .7s ease-in-out infinite alternate}
+@keyframes wheel{to{transform:rotate(360deg)}}
+@keyframes bob{to{transform:translateY(-1.5px)}}
+/* empty and waiting states share one figure */
+.nap{display:flex;flex-direction:column;align-items:center;gap:14px;padding:32px 16px;color:var(--ink-2);text-align:center}
+.nap svg{width:150px;height:auto}
+.nap p{margin:0;max-width:26em}

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#EAF4FB">
+<script src="assets/theme.js"></script>
+<title>關於｜台北交通脈搏</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400;500;700;800&family=DotGothic16&display=swap">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+<style>
+/* one readable column */
+.article{display:flex;flex-direction:column;gap:clamp(36px,5vw,56px);max-width:46em;margin-top:clamp(12px,3vw,28px)}
+.article h2{font-size:clamp(22px,3vw,30px);margin-bottom:14px}
+.article p{color:var(--ink-2);margin:0 0 12px}
+.article ul{color:var(--ink-2);margin:0;padding-left:20px}
+.article li{margin-bottom:8px}
+</style>
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="index.html"><svg aria-hidden="true" viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#FFC530"/><rect x="7" y="7" width="26" height="25" rx="8" fill="#1766C9"/><rect x="10.500" y="10.500" width="19" height="9" rx="4" fill="#E9F6FF"/><circle cx="14" cy="24" r="1.800" fill="#fff"/><circle cx="26" cy="24" r="1.800" fill="#fff"/><path d="M17.500 25q2.500 2.800 5 0" fill="none" stroke="#fff" stroke-width="1.800" stroke-linecap="round"/><rect x="10" y="31" width="5" height="4" rx="1.500" fill="#17324D"/><rect x="25" y="31" width="5" height="4" rx="1.500" fill="#17324D"/></svg>台北交通脈搏</a>
+    <div class="head-end">
+      <nav class="nav" id="nav" aria-label="主要頁面">
+      <a href="index.html">首頁</a><a href="map.html">即時地圖</a><a href="plan.html">規劃路程</a><a href="youbike.html">YouBike</a><a href="routes.html">公車</a><a href="about.html" aria-current="page">關於</a>
+    </nav>
+      <button class="theme-btn" type="button" data-theme-toggle aria-label="切換淺色或深色模式"></button>
+    </div>
+  </div>
+</header>
+
+<main class="section">
+  <div class="wrap">
+    <div class="section-h">
+      <div>
+<h1 class="page-title">為什麼做一張會動的台北地圖</h1>
+      </div>
+    </div>
+
+    <div>
+
+      <div class="article">
+        <section id="why">
+          <h2>起點</h2>
+          <p>我在 GitHub 上看到一個網站，把全球各地正在發生的事即時疊在同一張地圖上，看完很想做一個台北的版本。全球太大，台北也不小，所以先只做交通裡最常用的兩種：YouBike 和公車。</p>
+          <p>資料全部來自臺北市政府和 OpenStreetMap 的公開資料，網頁打開時直接去抓，沒有自己的伺服器，也不用登入。</p>
+        </section>
+
+        <section id="data">
+          <h2>資料來源</h2>
+          <div class="table-wrap">
+            <table class="rtable">
+              <thead><tr><th>資料</th><th>來源</th><th>更新頻率</th></tr></thead>
+              <tbody>
+                <tr><td>YouBike 2.0 即時站點</td><td data-label="來源">臺北市政府開放資料</td><td data-label="更新">每 60 秒</td></tr>
+                <tr><td>公車即時位置</td><td data-label="來源">臺北市公車動態資訊中心</td><td data-label="更新">每 20 秒</td></tr>
+                <tr><td>公車到站時間</td><td data-label="來源">臺北市公車動態資訊中心</td><td data-label="更新">每 30 秒</td></tr>
+<tr><td>班距、首末班時間</td><td data-label="來源">臺北市公車動態資訊中心</td><td data-label="更新">開頁面時一次</td></tr>
+                <tr><td>路線與站牌</td><td data-label="來源">臺北市公車動態資訊中心</td><td data-label="更新">開頁面時一次</td></tr>
+                <tr><td>公車實際走的道路</td><td data-label="來源">OpenStreetMap</td><td data-label="更新">事先整理成檔案</td></tr>
+                <tr><td>天氣預報</td><td data-label="來源">Open-Meteo</td><td data-label="更新">規劃時抓，10 分鐘內共用</td></tr>
+<tr><td>底圖與 3D 建物</td><td data-label="來源">OpenFreeMap</td><td data-label="更新">看地圖時載入</td></tr>
+                <tr><td>衛星影像</td><td data-label="來源">內政部國土測繪中心</td><td data-label="更新">看地圖時載入</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="how">
+          <h2>數字怎麼來的</h2>
+          <ul>
+            <li>公車位置大約 20 秒才更新一次。兩次之間，地圖上的公車會照它離下一站的距離和到站時間，沿著路線繼續往前開，所以看起來是連續移動，不是跳格。</li>
+            <li>規劃路程的「下一班」是官方的即時到站時間。坐車要多久，是用這條路線現在所有車的平均時速去算，所以塞車時算出來的時間也會跟著變長。</li>
+            <li>騎 YouBike 以時速 12 公里、走路以時速 4.5 公里估算，借車站和還車站挑離起終點最近、而且還有車和空位的站。</li>
+            <li>下雨提醒看的是起點接下來 30 分鐘的預報：正在下、預計會下，或降雨機率到 60% 以上，就改推薦公車。</li>
+            <li>塞車熱點把「不在站牌、也不在總站，卻開得很慢」的公車聚在一起看，細節寫在那一頁的「怎麼算的」。</li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap"><span>台北交通脈搏</span><span><a href="index.html">回首頁</a></span><a href="about.html">關於這個網站</a></div>
+</footer>
+<script src="assets/art.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

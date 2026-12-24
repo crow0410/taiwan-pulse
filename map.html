@@ -1,0 +1,1237 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#EAF4FB">
+<script src="assets/theme.js"></script>
+<title>台北交通脈搏</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400;500;700;800&family=DotGothic16&display=swap">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<style>
+:root{
+  /* same palette as assets/site.css: day is a clear sky, night is deep blue */
+  --bg:#EAF4FB; --panel:rgb(255 255 255 / .95); --panel-solid:#FFFFFF; --ink:#17324D; --ink-2:#4A6178; --line:#CADDEA; --row:#E6F1F9;
+  --ok:#0B7D5A; --low:#F2A91E; --empty:#D8433A; --full:#5A63D8;
+  --bus-stop:#D8433A; --bus-slow:#F2A91E; --bus-go:#1766C9; --link:#1257AE;
+  --dir0:#1766C9; --dir1:#7A45C2; --on-accent:#FFFFFF; --on-dir1:#FFFFFF; --on-ok:#FFFFFF;
+  --yolk:#FFC530; --yolk-edge:#DB9A00; --on-yolk:#17324D;
+  --shadow:0 12px 28px rgb(23 50 77 / .2);
+  --sans:"Chiron GoRound TC","PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;
+  --mono:var(--sans);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#12203A; --panel:rgb(24 41 71 / .94); --panel-solid:#1B2F52; --ink:#F1F6FF; --ink-2:#B1C2DD; --line:#345079; --row:#28426D;
+    --ok:#55D2A6; --low:#FFC04D; --empty:#FF8178; --full:#A5AEFF;
+    --bus-stop:#FF8178; --bus-slow:#FFC04D; --bus-go:#74B8FF; --link:#A6D2FF;
+    --dir0:#74B8FF; --dir1:#D3AAFF; --on-accent:#0C1C33; --on-dir1:#241040; --on-ok:#0A2119;
+    --shadow:0 14px 32px rgb(4 10 24 / .5); --yolk-edge:#C98B00;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+    --bg:#12203A; --panel:rgb(24 41 71 / .94); --panel-solid:#1B2F52; --ink:#F1F6FF; --ink-2:#B1C2DD; --line:#345079; --row:#28426D;
+    --ok:#55D2A6; --low:#FFC04D; --empty:#FF8178; --full:#A5AEFF;
+    --bus-stop:#FF8178; --bus-slow:#FFC04D; --bus-go:#74B8FF; --link:#A6D2FF;
+    --dir0:#74B8FF; --dir1:#D3AAFF; --on-accent:#0C1C33; --on-dir1:#241040; --on-ok:#0A2119;
+    --shadow:0 14px 32px rgb(4 10 24 / .5); --yolk-edge:#C98B00;
+    color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.6 var(--sans)}
+#map{position:fixed;inset:0}
+.card{position:fixed;padding:20px;border-radius:26px;background:var(--panel);border:0;box-shadow:var(--shadow);z-index:2}
+.panel{top:16px;left:16px;width:324px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);overflow:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:16px;scrollbar-width:thin}
+.panel > *{min-width:0}
+h1{margin:0;font-size:19px;font-weight:800;line-height:1.3}
+.home{display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none}
+.home img{width:40px;height:40px;flex:none}
+.sub{margin:2px 0 0;color:var(--ink-2);font-size:13px}
+.section{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding-top:16px;border-top:2px solid var(--line)}
+.section > *{min-width:0}
+.section-h{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.section-h h2{margin:0;font-size:17px;font-weight:800}
+.big{display:flex;align-items:baseline;gap:8px}
+.big b{font:800 36px/1 var(--sans);font-variant-numeric:tabular-nums}
+.big span{color:var(--ink-2)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat{padding:8px 10px;border-radius:14px;background:var(--row)}
+.stat b{display:block;font:800 18px/1.25 var(--sans);font-variant-numeric:tabular-nums}
+.stat small{display:block;color:var(--ink-2);font-size:12px;line-height:1.35}
+.stat small::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:var(--c)}
+/* how the whole fleet is doing, as one bar */
+.flow{display:flex;gap:3px;height:16px}
+.flow i{flex:1 1 0;min-width:4px;border-radius:5px;background:var(--c)}
+.flow i:first-child{border-radius:8px 5px 5px 8px}.flow i:last-child{border-radius:5px 8px 8px 5px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;border-radius:16px;padding:4px;background:var(--row)}
+.seg button{all:unset;cursor:pointer;text-align:center;padding:7px 4px;border-radius:12px;color:var(--ink-2);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seg button[aria-pressed="true"]{background:var(--panel-solid);color:var(--ink);font-weight:700;box-shadow:0 2px 0 var(--line)}
+.seg button:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+.label{font-size:12px;color:var(--ink-2);margin:0 0 6px;display:block}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--ink-2)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:var(--c);vertical-align:-1px}
+.foot{display:flex;justify-content:space-between;gap:8px;font:12px var(--mono);color:var(--ink-2)}
+.hint{font-size:12px;color:var(--ink-2);margin:0}
+.err{color:var(--empty);font-size:13px;margin:0}
+.switch{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-2);cursor:pointer}
+.switch input{width:16px;height:16px;margin:0;accent-color:var(--ok)}
+.check{display:flex;align-items:flex-start;gap:8px;margin-top:10px;font-size:12px;color:var(--ink-2);cursor:pointer;line-height:1.5}
+.check input{margin:2px 0 0;width:16px;height:16px;accent-color:var(--ok);flex:none}
+.search{display:flex;gap:8px}
+.search input{flex:1;min-width:0;height:44px;padding:0 14px;border-radius:15px;border:2px solid var(--line);background:var(--panel-solid);color:var(--ink);font:16px var(--sans)}
+.search input:focus-visible{outline:2px solid var(--bus-go);outline-offset:1px}
+.btn{all:unset;box-sizing:border-box;cursor:pointer;min-height:40px;padding:0 16px;border-radius:14px;background:var(--yolk);color:var(--on-yolk);font-weight:700;font-size:14px;display:inline-flex;align-items:center;justify-content:center;text-align:center;box-shadow:0 3px 0 var(--yolk-edge);transition:transform .08s ease-out,box-shadow .08s ease-out}
+.btn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--yolk-edge)}
+.btn:disabled{opacity:.55;cursor:default}
+.btn:focus-visible{outline:2px solid var(--bus-go);outline-offset:2px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{all:unset;cursor:pointer;padding:5px 12px;border-radius:999px;background:var(--row);font-size:13px;font-weight:700;color:var(--ink)}
+.chips button:hover{background:var(--line)}
+.chips button:focus-visible{outline:2px solid var(--bus-go)}
+
+/* route panel */
+.route{top:16px;right:58px;width:330px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);display:flex;flex-direction:column;gap:12px;padding:18px}
+.route header{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.route h2{margin:0;font-size:30px;line-height:1.1;font-weight:800}
+.route .meta{margin:4px 0 0;font-size:12px;color:var(--ink-2)}
+.close{all:unset;cursor:pointer;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:var(--ink-2);font-size:20px;flex:none}
+.close:hover{background:var(--row);color:var(--ink)}
+.close:focus-visible{outline:2px solid var(--bus-go)}
+.route .seg button[data-dir="0"][aria-pressed="true"]{background:var(--dir0);color:var(--on-accent)}
+.route .seg button[data-dir="1"][aria-pressed="true"]{background:var(--dir1);color:var(--on-dir1)}
+.note{margin:0;font-size:11.5px;color:var(--ink-2)}
+.stops{list-style:none;margin:0;padding:0 4px 0 0;overflow:auto;flex:1;min-height:0;scrollbar-width:thin}
+.stops li{position:relative}
+.stops li::before{content:"";position:absolute;left:11px;top:0;bottom:0;width:2px;background:var(--dc)}
+.stops li:first-child::before{top:50%}.stops li:last-child::before{bottom:50%}
+.stops button{all:unset;cursor:pointer;display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;padding:7px 4px 7px 0;border-radius:8px}
+.stops button:hover{background:var(--row)}
+.stops button:focus-visible{outline:2px solid var(--bus-go)}
+.stops .dot{position:relative;justify-self:center;width:10px;height:10px;border-radius:50%;background:var(--bg);border:2px solid var(--dc)}
+.stops .bus .dot{width:36px;height:20px;margin:0 -6px;border:0;border-radius:0;background:none}
+.stops .bus .dot svg{width:36px;height:20px}
+.stops .bus .nm{font-weight:700}
+.stops .nm{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.eta{font:700 12px/1 var(--sans);font-variant-numeric:tabular-nums;padding:5px 9px;border-radius:999px;background:var(--row);color:var(--ink-2);white-space:nowrap}
+.eta.soon{background:var(--ok);color:var(--on-ok);font-weight:600}
+.eta.near{background:var(--bus-slow);color:#1a1206}
+.eta.min{color:var(--ink)}
+
+/* popup */
+.maplibregl-popup-content{background:var(--panel-solid);color:var(--ink);border:0;border-radius:20px;padding:16px 18px;box-shadow:var(--shadow);font:13px/1.5 var(--sans);min-width:230px}
+.maplibregl-popup-tip{display:none}
+.maplibregl-popup-close-button{color:var(--ink-2);font-size:18px;right:6px;top:4px}
+.pop h3{margin:0 18px 2px 0;font-size:15px}
+.pop .addr{margin:0 0 8px;font-size:11.5px;color:var(--ink-2)}
+.pop ul{list-style:none;margin:0;padding:0;max-height:240px;overflow:auto;display:grid;gap:2px}
+.pop li button{all:unset;cursor:pointer;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;width:100%;padding:4px 2px;border-radius:6px}
+.pop li button:hover{background:var(--row)}
+.pop .rn{font-weight:700;min-width:44px}
+.pop .to{color:var(--ink-2);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.tip{font:13px/1.5 var(--sans)}
+.tip b{font-size:14px}
+.maplibregl-ctrl-attrib{font-size:11px}
+
+/* collapsible panel head */
+.panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.panel-head > div{min-width:0}
+.pages{display:flex;flex-wrap:wrap;gap:4px 12px;margin:8px 0 0;font-size:12px}
+.pages a{color:var(--link);text-decoration:none;font-weight:700;padding:4px 0}
+.pages a:hover{text-decoration:underline}
+.summary{display:none;margin:6px 0 0;font:12px/1.4 var(--mono);color:var(--ink)}
+.head-btns{display:flex;gap:6px;flex:none}
+.toggle{all:unset;cursor:pointer;flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:var(--ink);background:var(--row)}
+.toggle:hover{background:var(--line)}
+.toggle:focus-visible{outline:2px solid var(--bus-go);outline-offset:2px}
+.toggle svg{width:18px;height:18px;transition:transform .2s}
+.toggle[data-theme-toggle] svg{transition:none}
+.panel.collapsed .toggle[data-theme-toggle] svg,.toggle[data-theme-toggle] svg{transform:none!important}
+.panel.collapsed > :not(.panel-head){display:none}
+.panel.collapsed .summary{display:block}
+.panel.collapsed .toggle svg{transform:rotate(180deg)}
+
+/* tap-to-open info card (touch screens) */
+.info{left:50%;transform:translateX(-50%);bottom:24px;width:min(420px,calc(100vw - 24px));padding:14px 16px;display:grid;gap:8px}
+.info h3{margin:0 40px 0 0;font-size:17px;line-height:1.3}
+.info p{margin:0;font-size:13px;color:var(--ink-2);line-height:1.6}
+.info .close{position:absolute;right:8px;top:8px}
+.info .row{display:flex;gap:8px;flex-wrap:wrap}
+.info .btn{height:40px;font-size:14px}
+
+/* tablet: narrower panels so the map keeps the middle */
+@media (min-width:721px) and (max-width:1100px){
+  .panel{width:272px;gap:12px;padding:16px}
+  .route{width:290px;right:54px}
+  .big b{font-size:28px}
+}
+/* phone: bottom sheet panel, full-width route panel */
+@media (max-width:720px){
+  .panel{top:auto;bottom:0;left:0;right:0;width:auto;max-width:none;max-height:62vh;border-radius:26px 26px 0 0;gap:12px;
+    padding:14px max(16px,env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+  .route{top:calc(10px + env(safe-area-inset-top));left:10px;right:10px;width:auto;max-height:42vh;padding:14px}
+  .route h2{font-size:22px}
+  .toggle svg{transform:rotate(180deg)}
+  .panel.collapsed .toggle svg{transform:none}
+  .hint{display:none}
+  .seg button{padding:10px 4px}
+  .search input,.btn{height:44px}
+  .stops button{padding:10px 4px 10px 0}
+  .info{bottom:calc(96px + env(safe-area-inset-bottom))}
+  .maplibregl-ctrl-top-right .maplibregl-ctrl-group:not(.flat-ctrl){display:none}
+  .flat-ctrl button.flat-btn{width:44px;height:44px}
+}
+@media (prefers-reduced-transparency:reduce),(prefers-contrast:more){
+  .card{background:var(--panel-solid);-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.maplibregl-ctrl-group{border-radius:14px!important;overflow:hidden;box-shadow:var(--shadow)!important}
+.flat-btn{color:#17324D}
+.flat-btn svg{width:20px;height:20px;display:block;margin:auto}
+.flat-btn[aria-pressed="true"]{color:#1F6FB8}
+/* folding sections: the marker is a chevron on the right */
+details.section{display:block}
+details.section > summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;min-height:32px;border-radius:10px}
+details.section > summary::-webkit-details-marker{display:none}
+details.section > summary h2{margin:0;font-size:17px;font-weight:800}
+details.section > summary::after{content:"";width:10px;height:10px;margin-right:6px;border:solid var(--ink-2);border-width:0 2.5px 2.5px 0;border-radius:1px;transform:rotate(45deg)}
+details.section[open] > summary::after{transform:translateY(4px) rotate(225deg)}
+details.section > summary:focus-visible{outline:3px solid var(--bus-go);outline-offset:3px}
+details.section[open] > summary{margin-bottom:12px}
+.fx-list{display:flex;flex-direction:column;gap:10px}
+.fx-item .btn{width:100%;box-sizing:border-box}
+</style>
+</head>
+<body>
+<div id="map" aria-label="台北 YouBike 與公車即時立體地圖"></div>
+
+<section class="card panel" id="panel" aria-labelledby="t">
+  <div class="panel-head">
+    <div>
+      <h1 id="t"><a class="home" href="index.html"><img src="assets/icon.svg" alt="">台北交通脈搏</a></h1>
+      <p class="summary" id="summary">資料讀取中…</p>
+    </div>
+    <div class="head-btns">
+    <button type="button" class="toggle" data-theme-toggle aria-label="切換淺色或深色模式"></button>
+    <button type="button" class="toggle" id="panelToggle" aria-expanded="true" aria-controls="panel" aria-label="收合面板"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
+  </div>
+
+  <div>
+    <form class="search" id="routeForm" autocomplete="off">
+      <label class="sr" for="routeQ" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">搜尋公車路線</label>
+      <input id="routeQ" list="routeList" placeholder="找公車，例如 307" enterkeyhint="search">
+      <button class="btn" type="submit">查詢</button>
+    </form>
+    <datalist id="routeList"></datalist>
+    <div class="chips" id="popular" aria-label="常用路線" style="margin-top:10px"></div>
+    <p class="err" id="busErr" hidden style="margin-top:8px"></p>
+  </div>
+
+  <div class="section" aria-labelledby="busH">
+    <div class="section-h"><h2 id="busH">公車</h2><label class="switch" for="lyBus"><input type="checkbox" id="lyBus" checked>顯示</label></div>
+    <div class="big"><b id="busN">—</b><span>輛行駛中</span></div>
+    <div class="flow" id="busFlow" aria-hidden="true"><i style="--c:var(--bus-go)"></i><i style="--c:var(--bus-slow)"></i><i style="--c:var(--bus-stop)"></i></div>
+    <div class="stats">
+      <div class="stat" style="--c:var(--bus-go)"><b id="busGo">—</b><small>順，時速 15 以上</small></div>
+      <div class="stat" style="--c:var(--bus-slow)"><b id="busSlow">—</b><small>慢，時速 5 到 15</small></div>
+      <div class="stat" style="--c:var(--bus-stop)"><b id="busStop">—</b><small>停住，時速不到 5</small></div>
+    </div>
+    <p class="hint" id="busUpd">公車資料讀取中…</p>
+  </div>
+
+  <div class="section" aria-labelledby="ybH">
+    <div class="section-h"><h2 id="ybH">YouBike</h2><label class="switch" for="lyYb"><input type="checkbox" id="lyYb" checked>顯示</label></div>
+    <div class="big"><b id="total">—</b><span id="totalLabel">輛可借</span></div>
+    <div class="stats">
+      <div class="stat" style="--c:var(--empty)"><b id="nEmpty">—</b><small>站沒車</small></div>
+      <div class="stat" style="--c:var(--full)"><b id="nFull">—</b><small>站沒位</small></div>
+      <div class="stat" style="--c:var(--ok)"><b id="nAll">—</b><small>站營運中</small></div>
+    </div>
+    <div class="seg" role="group" aria-label="柱子高度代表">
+      <button type="button" data-mode="rent" aria-pressed="true">柱高：可借的車</button>
+      <button type="button" data-mode="return" aria-pressed="false">柱高：可還的位</button>
+    </div>
+    <div class="legend" id="legend"></div>
+    <p class="err" id="err" hidden></p>
+    <div class="foot"><span id="upd">讀取中…</span><span id="next"></span></div>
+  </div>
+
+  <details class="section" id="fxSection" hidden>
+    <summary><h2 id="fxH">特效</h2></summary>
+    <div class="fx-list" id="fxList"></div>
+  </details>
+
+  <details class="section" id="baseSection">
+    <summary><h2>底圖</h2></summary>
+    <div class="seg" role="group" aria-label="底圖">
+      <button type="button" data-base="streets" aria-pressed="true">街道</button>
+      <button type="button" data-base="night" aria-pressed="false">夜間</button>
+      <button type="button" data-base="photo" aria-pressed="false">衛星</button>
+    </div>
+    <label class="check" for="relief"><input type="checkbox" id="relief">顯示山的高低起伏</label>
+  </details>
+
+  <p class="hint">點公車看整條路線。放大到街道會出現站牌，點站牌看還要等幾分鐘。</p>
+  <nav class="pages" aria-label="其他頁面" style="margin:0"><a href="index.html">首頁</a><a href="plan.html">規劃路程</a><a href="youbike.html">YouBike</a><a href="routes.html">公車</a><a href="about.html">關於</a></nav>
+</section>
+
+<aside class="card route" id="routePanel" hidden aria-labelledby="rName">
+  <header>
+    <div><h2 id="rName"></h2><p class="meta" id="rMeta"></p></div>
+    <button class="close" type="button" id="rClose" aria-label="關閉路線">×</button>
+  </header>
+  <div class="seg" role="group" aria-label="行駛方向" id="rDirs">
+    <button type="button" data-dir="0" aria-pressed="true"></button>
+    <button type="button" data-dir="1" aria-pressed="false"></button>
+  </div>
+  <p class="note" id="rNote"></p>
+  <ol class="stops" id="rStops"></ol>
+</aside>
+
+<div class="card info" id="infoCard" hidden role="dialog" aria-labelledby="infoTitle">
+  <button class="close" type="button" id="infoClose" aria-label="關閉">×</button>
+  <h3 id="infoTitle"></h3>
+  <p id="infoBody"></p>
+  <div class="row" id="infoActions"></div>
+</div>
+
+<script src="assets/art.js"></script>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/deck.gl@9.0.38/dist.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+/* ---------- 特效模組的擴充介面（assets/fx-*.js 用） ----------
+   TPFX.add({
+     id,                         // 唯一名稱
+     init(),                     // 地圖和資料都準備好前就會呼叫一次，可在這裡用 TPFX.control() 加按鈕
+     under(ctx) -> deck layers   // 畫在公車下面（YouBike 柱子之後）
+     over(ctx)  -> deck layers   // 畫在最上面
+     frame(now, dt),             // 公車動畫每一格（約 30 fps）呼叫，dt 是秒
+     infoActions(kind, o) -> html // 資訊卡按鈕，kind 是 'bus' 或 'yb'，按鈕請加 data-fx="你的id:動作"
+     onInfo(action, kind, o),    // 資訊卡上 data-fx 按鈕被按時
+     onBuses(), onStations(), onEta(), // 公車位置、YouBike、到站時間更新後
+     onStyle(),                  // 換底圖、深淺色後（MapLibre 圖層會重建）
+     tooltip(object, layer) -> html // 滑鼠移到你的圖層物件上時的提示（只處理自己的 layer.id，其他回傳 null）
+   })
+   ctx = { zoom, base, sel, dark, flat, reduce }，base 是 'streets' | 'night' | 'photo'
+   TPFX.control(html) 在面板「特效」區塊加一段 HTML 並回傳那個元素
+   TPFX.redraw() 要求重畫
+   可直接讀的全域：map, deck, maplibregl, buses, busView, stations, trackState, lines, routes,
+   routeStops, stopById, eta, etaAt, pointAt, lineFor, toXY, KX, KY, selRoute, showBus, showYb, base,
+   flat, relief, speedBucket, SPEED, COLORS, isPhone, setPanel, showInfo, hideInfo, reduceMotion
+   可寫的全域：ybElevK（YouBike 柱子高度倍率）、busIconsHidden（不畫公車圖示）、busNamesHidden（不畫車號名牌）、
+   busGone（被設成 b.gone = true 而不畫的公車台數；藏車時加一、還原時減一，結束時歸零）、
+   ybElevFn（每站柱高倍率函式 s => 數字，或 null）＋ ybElevStamp（每次變動加一），改完呼叫 TPFX.redraw() */
+const TPFX = {
+  mods: [],
+  add(m){ this.mods.push(m); try { m.init && m.init(); } catch (e) { console.error('fx', m.id, e); } this.redraw(); },
+  call(name, ...a){ const out = []; for (const m of this.mods) if (m[name]) { try { const r = m[name](...a); if (r) out.push(r); } catch (e) { console.error('fx', m.id, name, e); } } return out; },
+  control(html){ const sec = document.getElementById('fxSection'); sec.hidden = false; const d = document.createElement('div'); d.className = 'fx-item'; d.innerHTML = html; document.getElementById('fxList').appendChild(d); return d; },
+  redraw(){ if (typeof render === 'function') render(); }
+};
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ================= config ================= */
+const YB_SRC = 'https://tcgbusfs.blob.core.windows.net/dotapp/youbike/v2/youbike_immediate.json';
+const BUS_SRC = 'https://tcgbusfs.blob.core.windows.net/blobbus/';
+const REFRESH = 60, BUS_REFRESH = 20, ETA_REFRESH = 30;
+const COLORS = { empty:[224,72,63], low:[227,154,47], ok:[47,179,150], full:[111,127,234] };
+const SPEED = { stop:[224,72,63], slow:[232,163,61], go:[74,163,240] };
+const DIRC = [[74,163,240], [181,123,240]];
+const STYLE = {
+  streets: 'https://tiles.openfreemap.org/styles/liberty',
+  night:   'https://tiles.openfreemap.org/styles/dark',
+  photo:   'https://tiles.openfreemap.org/styles/liberty'
+};
+// 樓房：矮樓奶油色、中樓蜜桃色、高樓天空藍；晚上是由深到淺的藍
+const byHeight = (a, b, c) => ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 6], 8, a, 32, b, 110, c];
+const BUILDING = { streets: byHeight('#F8EBD8', '#F6D9C6', '#C9DDEE'), night: byHeight('#2A4069', '#385486', '#5B7DB4') };
+const ARROW = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><path d="M32 3 L56 58 L32 45 L8 58 Z" fill="#fff"/></svg>');
+// a simple bus body in metres, nose pointing north (+y); the shade multiplies the body colour: below 1 darkens, 5 washes out to pale glass
+const BUS_MESH = (() => {
+  const P = [], N = [], C = [];
+  const box = (x0, x1, y0, y1, z0, z1, c) => {
+    const v = [[x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0],[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]];
+    const faces = [[0,3,2,1,[0,0,-1]],[4,5,6,7,[0,0,1]],[0,1,5,4,[0,-1,0]],[2,3,7,6,[0,1,0]],[1,2,6,5,[1,0,0]],[3,0,4,7,[-1,0,0]]];
+    for (const [a, b, cc, d, n] of faces) for (const i of [a, b, cc, a, cc, d]) { P.push(...v[i]); N.push(...n); C.push(c, c, c); }
+  };
+  box(-1.25, 1.25, -6, 6, .45, 3.1, 1);             // body
+  box(-1.29, 1.29, -4.7, 5.1, 1.55, 2.7, 5);        // side windows
+  box(-1.12, 1.12, 5.9, 6.06, .95, 2.75, 5);        // windscreen
+  box(-1.12, 1.12, -6.06, -5.9, 1.75, 2.7, 5);      // rear window
+  box(-1.12, 1.12, 5.94, 6.1, 2.8, 3.0, .15);       // destination sign
+  box(-1.1, -.7, 5.9, 6.12, .6, .85, 6); box(.7, 1.1, 5.9, 6.12, .6, .85, 6);   // headlights
+  box(-.85, .85, -3.2, 3.2, 3.1, 3.4, 1.25);        // roof unit
+  for (const [x, y] of [[-1.12,-3.7],[1.12,-3.7],[-1.12,3.9],[1.12,3.9]]) box(x - .2, x + .2, y - .5, y + .5, 0, .95, .12);   // wheels
+  return { positions: { value: new Float32Array(P), size: 3 }, normals: { value: new Float32Array(N), size: 3 }, colors: { value: new Float32Array(C), size: 3 } };
+})();
+const MESH_ZOOM = 14.5;
+
+let flat = (() => { try { return localStorage.getItem('tp-flat') === '1'; } catch (_) { return false; } })();
+// building height: real height, or 0 when the flat map is on (fill-extrusion-height animates between them)
+const B_HEIGHT = () => flat ? 0 : ['interpolate', ['linear'], ['zoom'], 13.5, 0, 14.5, ['coalesce', ['get', 'render_height'], 6]];
+const B_BASE = () => flat ? 0 : ['coalesce', ['get', 'render_min_height'], 0];
+let stations = [], mode = 'rent', base = TPTheme.effective === 'dark' ? 'night' : 'streets', relief = false, countdown = REFRESH;
+let showYb = true, showBus = true;
+let ybElevK = 1;
+let busIconsHidden = false, busNamesHidden = false;
+let busGone = 0;   // 特效用：被設成 b.gone 的公車台數（> 0 時 render 會濾掉它們）
+let ybElevFn = null, ybElevStamp = 0;   // 特效用：每站柱高倍率 s => 0–1；每次改變要把 ybElevStamp 加一   // 特效「只顯示光軌」用：不畫公車圖示和名稱   // YouBike 柱子高度倍率，特效（開場長出來）用，0–1
+
+/* ================= map ================= */
+const map = new maplibregl.Map({
+  container: 'map', style: STYLE[base],
+  center: [121.535, 25.045], zoom: 12.4, pitch: 58, bearing: -18, maxPitch: 80, maxZoom: 19.5,
+  localIdeographFontFamily: '"Chiron GoRound TC","Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif',
+  attributionControl: { compact: true }
+});
+map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
+
+// one-click flat map: buildings drop to their footprints and terrain relief turns off
+const FLAT_ICON = {
+  off: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10l5-3v13M9 20V5l6-2v17M15 20V9l5 2v9M3 20h18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>',
+  on: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15l9-4 9 4-9 4z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M6 17.5V9M12 11V5M18 17.5V10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-dasharray="1.5 2.2"/></svg>'
+};
+class FlatControl {
+  onAdd(){
+    this.el = document.createElement('div');
+    this.el.className = 'maplibregl-ctrl maplibregl-ctrl-group flat-ctrl';
+    this.el.innerHTML = '<button type="button" class="flat-btn"></button>';
+    this.btn = this.el.firstChild;
+    this.btn.onclick = () => setFlat(!flat);
+    this.paint();
+    return this.el;
+  }
+  paint(){
+    const label = flat ? '恢復樓房高度' : '平面地圖（去掉樓房和地形起伏）';
+    this.btn.innerHTML = flat ? FLAT_ICON.on : FLAT_ICON.off;
+    this.btn.setAttribute('aria-pressed', flat);
+    this.btn.setAttribute('aria-label', label);
+    this.btn.title = label;
+  }
+  onRemove(){ this.el.remove(); }
+}
+const flatCtl = new FlatControl();
+map.addControl(flatCtl, 'top-right');
+function setFlat(on){
+  flat = on;
+  try { on ? localStorage.setItem('tp-flat', '1') : localStorage.removeItem('tp-flat'); } catch (_) {}
+  flatCtl.paint();
+  if (map.getLayer('b3d')) { map.setPaintProperty('b3d', 'fill-extrusion-height', B_HEIGHT()); map.setPaintProperty('b3d', 'fill-extrusion-base', B_BASE()); }
+  if (on && relief) { $('relief').checked = false; setRelief(false); }
+}
+const styleReady = () => !!(map.style && map.style._loaded);
+
+// links from other pages: map.html?at=lng,lat (fly to a YouBike station) and map.html?route=307
+const urlParams = new URLSearchParams(location.search);
+const atParam = (urlParams.get('at') || '').split(',').map(Number);
+if (atParam.length === 2 && atParam.every(isFinite)) map.jumpTo({ center: atParam, zoom: 17.4, pitch: 60 });
+
+const zhName = ['coalesce', ['get', 'name:zh-Hant'], ['get', 'name']];
+
+function decorate(){
+  const layers = map.getStyle().layers;
+  const firstSymbol = layers.find(l => l.type === 'symbol')?.id;
+  // 樓房要疊在所有道路上面；夜間底圖的第一個文字圖層排在道路前面，不能直接用 firstSymbol
+  const lastRoad = layers.reduce((n, l, i) => (l.type === 'line' || l.type === 'fill') && !/boundary/.test(l.id) ? i : n, 0);
+  const aboveRoads = layers.slice(lastRoad).find(l => l.type === 'symbol')?.id || firstSymbol;
+  map.setLight({ anchor: 'viewport', color: '#FFFFFF', intensity: base === 'night' ? .3 : .2, position: [1.2, 200, 35] });
+
+  for (const l of layers) {
+    if (l.type !== 'symbol') continue;
+    const tf = map.getLayoutProperty(l.id, 'text-field');
+    if (tf && JSON.stringify(tf).includes('"name')) map.setLayoutProperty(l.id, 'text-field', zhName);
+  }
+
+  if (base !== 'photo') TPArt.paintMap(map, base === 'night');
+  if (!map.getSource('dem')) map.addSource('dem', {
+    type: 'raster-dem', encoding: 'terrarium', tileSize: 256, maxzoom: 15,
+    tiles: ['https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png'],
+    attribution: '地形 © Mapzen / AWS'
+  });
+  map.setTerrain(relief ? { source: 'dem', exaggeration: 1.3 } : null);
+  try {
+    map.setSky(base === 'streets'
+      ? { 'sky-color': '#9AD2F2', 'horizon-color': '#E3F3FB', 'fog-color': '#EAF4FB', 'sky-horizon-blend': .6, 'horizon-fog-blend': .6, 'fog-ground-blend': .4 }
+      : { 'sky-color': '#0E1A33', 'horizon-color': '#29477A', 'fog-color': '#1A2F57', 'sky-horizon-blend': .6, 'horizon-fog-blend': .6, 'fog-ground-blend': .4 });
+  } catch (_) {}
+
+  if (base === 'photo') {
+    map.addSource('nlsc', {
+      type: 'raster', tileSize: 256, maxzoom: 19,
+      tiles: ['https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/{z}/{y}/{x}'],
+      attribution: '正射影像 © 內政部國土測繪中心'
+    });
+    const firstNonBg = layers.find(l => l.type !== 'background')?.id;
+    map.addLayer({ id: 'nlsc', type: 'raster', source: 'nlsc', paint: { 'raster-fade-duration': 150 } }, firstNonBg);
+    for (const l of layers) {
+      if (l.type === 'fill' || l.type === 'fill-extrusion' || l.type === 'background') map.setLayoutProperty(l.id, 'visibility', 'none');
+      if (l.type === 'line' && !/road|highway|bridge|tunnel|rail/.test(l.id)) map.setLayoutProperty(l.id, 'visibility', 'none');
+      if (l.type === 'line' && /road|highway|bridge|tunnel/.test(l.id)) map.setPaintProperty(l.id, 'line-opacity', .35);
+      if (l.type === 'symbol') {
+        try { map.setPaintProperty(l.id, 'text-color', '#FFFFFF'); map.setPaintProperty(l.id, 'text-halo-color', 'rgba(0,0,0,.75)'); map.setPaintProperty(l.id, 'text-halo-width', 1.4); } catch (_) {}
+      }
+    }
+  } else {
+    map.addLayer({ id: 'hills', type: 'hillshade', source: 'dem',
+      paint: { 'hillshade-exaggeration': base === 'night' ? .4 : .25, 'hillshade-shadow-color': base === 'night' ? '#0B1730' : '#7FA890', 'hillshade-highlight-color': base === 'night' ? '#3C5C92' : '#ffffff' } }, firstSymbol);
+  }
+
+  for (const l of layers) if (/building/.test(l.id) && (l.type === 'fill' || l.type === 'fill-extrusion')) map.setLayoutProperty(l.id, 'visibility', 'none');
+  if (base !== 'photo') {
+    map.addLayer({
+      id: 'b3d', type: 'fill-extrusion', source: 'openmaptiles', 'source-layer': 'building', minzoom: 13.5,
+      paint: {
+        'fill-extrusion-color': BUILDING[base],
+        'fill-extrusion-height': B_HEIGHT(),
+        'fill-extrusion-base': B_BASE(),
+        'fill-extrusion-height-transition': { duration: 700 }, 'fill-extrusion-base-transition': { duration: 700 },
+        'fill-extrusion-opacity': .96, 'fill-extrusion-vertical-gradient': true
+      }
+    }, aboveRoads);
+  }
+
+  const lightText = base === 'streets';
+  // bus stops (physical stop poles), street level only
+  map.addSource('bstops', { type: 'geojson', data: stopLocGeo });
+  map.addLayer({
+    id: 'bus-stops', type: 'circle', source: 'bstops', minzoom: 14.8,
+    layout: { visibility: showBus ? 'visible' : 'none' },
+    paint: {
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 15, 3.5, 18, 7],
+      'circle-color': '#FFFFFF', 'circle-stroke-color': '#2A6FB0', 'circle-stroke-width': 2.2,
+      'circle-pitch-alignment': 'map'
+    }
+  });
+  // invisible, finger-sized target on top of each stop so taps on a phone land
+  map.addLayer({
+    id: 'bus-stops-hit', type: 'circle', source: 'bstops', minzoom: 14.8,
+    layout: { visibility: showBus ? 'visible' : 'none' },
+    paint: { 'circle-radius': 18, 'circle-color': '#000000', 'circle-opacity': 0.01 }
+  });
+  map.addLayer({
+    id: 'bus-stop-label', type: 'symbol', source: 'bstops', minzoom: 17,
+    layout: { visibility: showBus ? 'visible' : 'none', 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 12, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-optional': true },
+    paint: { 'text-color': lightText ? '#1F4F7E' : '#BFDDF8', 'text-halo-color': lightText ? 'rgba(255,255,255,.95)' : 'rgba(0,0,0,.8)', 'text-halo-width': 1.4 }
+  });
+
+  // YouBike station names at street level
+  map.addSource('st', { type: 'geojson', data: toGeoJSON() });
+  map.addLayer({
+    id: 'st-label', type: 'symbol', source: 'st', minzoom: 15.3,
+    layout: {
+      visibility: showYb ? 'visible' : 'none',
+      'text-field': ['format', ['get', 'name'], { 'font-scale': 1 }, '\n', {}, ['get', 'line'], { 'font-scale': .85 }],
+      'text-font': ['Noto Sans Regular'], 'text-size': 13, 'text-offset': [0, -1.6], 'text-anchor': 'bottom',
+      'text-max-width': 9, 'text-padding': 2, 'symbol-z-order': 'source'
+    },
+    paint: { 'text-color': lightText ? '#1D2B2A' : '#F2F6F4', 'text-halo-color': lightText ? 'rgba(255,255,255,.92)' : 'rgba(0,0,0,.8)', 'text-halo-width': 1.6 }
+  });
+  makeOverlay();
+}
+map.on('style.load', () => { decorate(); TPFX.call('onStyle'); });
+
+function setBase(b){
+  if (b === base) return;
+  base = b;
+  document.querySelectorAll('[data-base]').forEach(x => x.setAttribute('aria-pressed', x.dataset.base === b));
+  dropOverlay();
+  map.setStyle(STYLE[b], { diff: false });
+}
+
+/* ================= deck overlay ================= */
+let overlay = null;
+function makeOverlay(){
+  dropOverlay();
+  overlay = new deck.MapboxOverlay({ interleaved: !relief, layers: [], getTooltip, onClick });
+  map.addControl(overlay);
+  render();
+}
+function dropOverlay(){ if (overlay) { map.removeControl(overlay); overlay = null; } }
+function setRelief(on){
+  relief = on;
+  if (on && flat) setFlat(false);   // turning relief back on means the user wants 3D again
+  if (!styleReady()) return;
+  makeOverlay();
+  try { map.setTerrain(on ? { source: 'dem', exaggeration: 1.3 } : null); } catch (_) {}
+  if (on && map.getPitch() < 50) map.easeTo({ pitch: 60, duration: 800 });
+  groundZ(); stations.zStamp = Date.now(); render();
+}
+
+let busFrame = 0;
+function render(){
+  if (!overlay || !styleReady()) return;
+  const zoom = map.getZoom();
+  const k = Math.pow(2, 12.5 - zoom);
+  const layers = [];
+
+  if (showYb) {
+    const radius = Math.max(7, Math.min(40, 28 * k));
+    const elevScale = Math.max(2.5, Math.min(12, 9 * k));
+    const val = s => mode === 'rent' ? s.rent : s.ret;
+    layers.push(new deck.ColumnLayer({
+      id: 'yb', beforeId: 'st-label', data: stations, diskResolution: 16, radius, extruded: true,
+      elevationScale: elevScale * ybElevK, pickable: true, autoHighlight: true, highlightColor: [255,255,255,110],
+      opacity: selRoute ? .25 : 1,
+      material: { ambient: .55, diffuse: .6, shininess: 24 },
+      getPosition: s => [s.lng, s.lat, s.z || 0],
+      getElevation: ybElevFn ? s => Math.max(val(s), .5) * ybElevFn(s) : s => Math.max(val(s), .5),
+      getFillColor: s => [...COLORS[bucket(s)], 240],
+      updateTriggers: { getElevation: [mode, ybElevFn ? ybElevStamp : 0], getPosition: stations.zStamp },
+      transitions: ybElevFn ? { getFillColor: { duration: 500 } } : { getElevation: { duration: 700 }, getFillColor: { duration: 500 } }
+    }));
+  }
+
+  // 特效可以把個別公車設成 b.gone = true（例如被切成粒子），這時不畫它；busGone 是目前被藏起來的台數
+  const busData = busGone > 0 ? busView.filter(b => !b.gone) : busView;
+  const fxCtx = { zoom, base, sel: !!selRoute, dark: base !== 'streets', flat, reduce: reduceMotion.matches };
+  for (const l of TPFX.call('under', fxCtx)) layers.push(...[].concat(l));
+
+  if (showBus && buses.length) {
+    if (selRoute) {
+      layers.push(new deck.PathLayer({
+        id: 'route-line', beforeId: 'st-label', data: routeView.paths, getPath: d => d.path,
+        getColor: d => [...DIRC[d.dir], d.dir === selDir ? 230 : 90], widthUnits: 'pixels', getWidth: d => d.dir === selDir ? 5 : 3,
+        jointRounded: true, capRounded: true, updateTriggers: { getColor: selDir, getWidth: selDir }
+      }));
+      layers.push(new deck.ScatterplotLayer({
+        id: 'route-stops', beforeId: 'st-label', data: routeView.stops, pickable: true,
+        getPosition: s => [s.lng, s.lat], radiusUnits: 'pixels', getRadius: s => s.dir === selDir ? 6 : 4,
+        stroked: true, lineWidthUnits: 'pixels', getLineWidth: 2.5,
+        getFillColor: [255,255,255,255], getLineColor: s => [...DIRC[s.dir], s.dir === selDir ? 255 : 120],
+        updateTriggers: { getRadius: selDir, getLineColor: selDir }
+      }));
+    }
+    const sel = !!selRoute;
+    // close in: translucent 3D buses, drawn larger than life until street level so they stay readable
+    const solid = zoom >= MESH_ZOOM, ms = Math.max(1, Math.pow(2, 18 - zoom)) * (sel ? 1.2 : 1);
+    if (busIconsHidden) {
+      // 只顯示光軌：公車本身不畫
+    } else if (solid) {
+      layers.push(new deck.SimpleMeshLayer({
+        id: 'bus-3d', beforeId: 'st-label', data: busData, mesh: BUS_MESH, sizeScale: ms,
+        getPosition: b => b.pos, getOrientation: b => [b.tilt || 0, -b.az, b.roll || 0],   // tilt/roll 平常是 0，特效可以讓車翻滾
+        getColor: b => [...SPEED[speedBucket(b.speed)], 185],
+        material: { ambient: .82, diffuse: .3, shininess: 40, specularColor: [70, 70, 70] },
+        parameters: { depthWriteEnabled: true },
+        pickable: true, autoHighlight: true, highlightColor: [255, 255, 255, 90],
+        updateTriggers: { getPosition: busFrame, getOrientation: busFrame }
+      }));
+    } else {
+    layers.push(new deck.ScatterplotLayer({
+      id: 'bus-halo', beforeId: 'st-label', data: busData,
+      getPosition: b => b.pos, radiusUnits: 'pixels', getRadius: sel ? 16 : 10,
+      getFillColor: base === 'streets' ? [255,255,255,235] : [20,35,63,235],
+      stroked: true, lineWidthUnits: 'pixels', getLineWidth: 1, getLineColor: base === 'streets' ? [0,0,0,40] : [255,255,255,40],
+      updateTriggers: { getPosition: busFrame, getFillColor: base, getRadius: sel }
+    }));
+    layers.push(new deck.IconLayer({
+      id: 'bus', beforeId: 'st-label', data: busData, pickable: true, autoHighlight: true, highlightColor: [255,255,255,120],
+      iconAtlas: ARROW, iconMapping: { a: { x: 0, y: 0, width: 64, height: 64, mask: true } },
+      getIcon: () => 'a', billboard: false, sizeUnits: 'pixels', getSize: sel ? 22 : 15,
+      getAngle: b => -b.az, getPosition: b => b.pos, getColor: b => SPEED[speedBucket(b.speed)],
+      updateTriggers: { getPosition: busFrame, getSize: sel }
+    }));
+    }
+    layers.push(new deck.TextLayer({
+      id: 'bus-name', data: busData, visible: !busIconsHidden && !busNamesHidden && (sel || zoom >= 15),
+      getPosition: b => solid ? [b.pos[0], b.pos[1], 3.5 * ms] : b.pos, getText: b => b.name, characterSet: 'auto',
+      fontFamily: '"Chiron GoRound TC","Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif', fontWeight: 700,
+      getSize: 12, getPixelOffset: solid ? [0, -12] : [0, sel ? -24 : -19], getColor: [255,255,255,255],
+      background: true, getBackgroundColor: b => [...SPEED[speedBucket(b.speed)], 235], backgroundPadding: [5, 2],
+      updateTriggers: { getPosition: [busFrame, solid && ms], getPixelOffset: [sel, solid] }
+    }));
+  }
+  for (const l of TPFX.call('over', fxCtx)) layers.push(...[].concat(l));
+  overlay.setProps({ layers });
+}
+let zt = 0;
+map.on('zoom', () => { if (!zt) zt = requestAnimationFrame(() => { zt = 0; render(); }); });
+
+function getTooltip({ object, layer }){
+  if (!object || !layer) return null;
+  const style = { background:'var(--panel-solid)', color:'var(--ink)', borderRadius:'18px', padding:'12px 16px', border:'0', boxShadow:'var(--shadow)' };
+  const fxTip = TPFX.call('tooltip', object, layer)[0];
+  if (fxTip) return { style, html: `<div class="tip">${fxTip}</div>` };
+  if (layer.id === 'yb') {
+    const s = object;
+    return { style, html: `<div class="tip"><b>${esc(s.name)}</b><br>${esc(s.area)}　可借 <b>${s.rent}</b>　可還 <b>${s.ret}</b>　共 ${s.cap} 位<br><span style="opacity:.7">${s.time.slice(11,16)} 更新 · 點一下近看</span></div>` };
+  }
+  if (layer.id === 'bus' || layer.id === 'bus-3d') {
+    const b = object, r = routes.get(b.route);
+    return { style, html: `<div class="tip"><b>${esc(b.name)}</b>　往 ${esc(dirName(r, b.dir))}<br>時速 ${b.speed} km　車號 ${esc(b.id)}<br><span style="opacity:.7">${b.time.slice(11,19)} 定位 · 點一下看整條路線</span></div>` };
+  }
+  if (layer.id === 'route-stops') {
+    const s = object;
+    return { style, html: `<div class="tip"><b>${esc(s.name)}</b><br>${etaText(eta.get(s.id))}</div>` };
+  }
+  return null;
+}
+// Touch screens have no hover, so the first tap opens an info card instead of acting right away.
+const noHover = matchMedia('(hover: none)');
+function flyToStation(s){ map.flyTo({ center: [s.lng, s.lat], zoom: 17.6, pitch: 62, duration: 1800, essential: true }); }
+function onClick({ object, layer }){
+  if ((window.RUSH && RUSH.running) || (window.BATTLE && BATTLE.running)) return;   // 尖峰對決進行中：點地圖是出招，不開資訊卡、不選路線
+  if (!object || !layer) { hideInfo(); return; }
+  if (noHover.matches && (layer.id === 'yb' || layer.id.startsWith('bus'))) { showInfo(layer.id === 'yb' ? 'yb' : 'bus', object); return; }
+  if (layer.id === 'yb') flyToStation(object);
+  // 電腦版點公車：選路線，同時開資訊卡（有「跟著這台車」等按鈕）
+  if (layer.id === 'bus' || layer.id === 'bus-3d') { const bus = object; selectRoute(bus.route, bus.dir); showInfo('bus', bus); }
+  if (layer.id === 'route-stops') { setDir(object.dir); focusStop(object.id, true); }
+}
+
+let infoObj = null;
+function showInfo(kind, o){
+  infoObj = { kind, o };
+  if (kind === 'yb') {
+    $('infoTitle').textContent = `YouBike ${o.name}`;
+    $('infoBody').textContent = `${o.area}　可借 ${o.rent} 輛　可還 ${o.ret} 位　共 ${o.cap} 位　${o.time.slice(11, 16)} 更新`;
+    $('infoActions').innerHTML = '<button class="btn" type="button" data-info="fly">飛過去近看</button>' + TPFX.call('infoActions', 'yb', o).join('');
+  } else {
+    const r = routes.get(o.route);
+    $('infoTitle').textContent = `${o.name}　往 ${dirName(r, o.dir)}`;
+    $('infoBody').textContent = `時速 ${o.speed} km　車號 ${o.id}　${o.time.slice(11, 19)} 定位`;
+    $('infoActions').innerHTML = '<button class="btn" type="button" data-info="route">看整條路線</button>' + TPFX.call('infoActions', 'bus', o).join('');
+  }
+  $('infoCard').hidden = false;
+  if (isPhone()) setPanel(false);
+}
+function hideInfo(){ $('infoCard').hidden = true; infoObj = null; }
+
+/* ================= YouBike ================= */
+function bucket(s){
+  if (s.rent === 0) return 'empty';
+  if (s.ret === 0) return 'full';
+  return s.rent / s.cap < .2 ? 'low' : 'ok';
+}
+function toGeoJSON(){
+  return { type: 'FeatureCollection', features: stations.map(s => ({
+    type: 'Feature', geometry: { type: 'Point', coordinates: [s.lng, s.lat] },
+    properties: { name: s.name, line: `可借 ${s.rent} · 可還 ${s.ret}` }
+  })) };
+}
+function groundZ(){
+  for (const s of stations) {
+    if (!relief) { s.z = 0; continue; }
+    const z = map.queryTerrainElevation([s.lng, s.lat]);
+    if (z != null && isFinite(z)) s.z = z;
+  }
+}
+let it = 0;
+map.on('idle', () => { clearTimeout(it); it = setTimeout(() => { const before = stations.map(s => s.z).join(); groundZ(); if (stations.map(s => s.z).join() !== before) { stations.zStamp = Date.now(); render(); } }, 120); });
+
+async function loadYb(){
+  const err = $('err');
+  try {
+    const r = await fetch(YB_SRC, { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status);
+    const raw = await r.json();
+    const oldZ = new Map(stations.map(s => [s.id, s.z]));
+    stations = raw.filter(d => d.act === '1').map(d => ({
+      id: d.sno, name: d.sna.replace(/^YouBike2\.0_/, ''), area: d.sarea,
+      lng: +d.longitude, lat: +d.latitude,
+      rent: +d.available_rent_bikes, ret: +d.available_return_bikes, cap: +d.Quantity,
+      time: d.mday, z: oldZ.get(d.sno) || 0
+    }));
+    stations.zStamp = Date.now();
+    groundZ();
+    $('nEmpty').textContent = stations.filter(s => s.rent === 0).length;
+    $('nFull').textContent = stations.filter(s => s.ret === 0).length;
+    $('nAll').textContent = stations.length.toLocaleString('en-US');
+    const latest = stations.reduce((t, s) => s.time > t ? s.time : t, '');
+    $('upd').textContent = `資料時間 ${latest.slice(11,16)}`;
+    err.hidden = true;
+    map.getSource('st')?.setData(toGeoJSON());
+    ybTotals(); TPFX.call('onStations'); render();
+  } catch (e) {
+    err.textContent = `抓不到 YouBike 資料（${e.message}），${REFRESH} 秒後再試。`;
+    err.hidden = false;
+  }
+  countdown = REFRESH;
+}
+function ybTotals(){
+  const total = stations.reduce((n, s) => n + (mode === 'rent' ? s.rent : s.ret), 0);
+  $('total').textContent = total.toLocaleString('en-US');
+  $('totalLabel').textContent = mode === 'rent' ? '輛可借' : '個空位可還';
+  updateSummary();
+}
+
+/* ================= bus ================= */
+// Taipei's bus files are gzip blobs served without Content-Encoding, so we inflate them ourselves.
+async function gz(name){
+  const r = await fetch(BUS_SRC + name + '.gz', { cache: 'no-store' });
+  if (!r.ok) throw new Error(`${name} ${r.status}`);
+  const json = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();
+  return json;
+}
+
+const routes = new Map();          // route Id -> info
+const pathToRoute = new Map();     // pathAttributeId (used by vehicles) -> route Id
+const stopById = new Map();        // stop Id (per route+direction) -> stop
+const routeStops = new Map();      // route Id -> [dir0 stops, dir1 stops]
+const stopsAtLoc = new Map();      // physical stop pole id -> [stops]
+let stopLocGeo = { type: 'FeatureCollection', features: [] };
+let buses = [], busView = [], eta = new Map(), etaAt = 0, busUpdated = '', staticReady = false;
+let selRoute = null, selDir = 0, routeView = { paths: [], stops: [] };
+
+const hhmm = s => s && s.length === 4 ? `${s.slice(0,2)}:${s.slice(2)}` : '';
+const headway = s => s && s.length === 4 ? `${+s.slice(0,2)}–${+s.slice(2)} 分` : '';
+const dirName = (r, d) => r ? (d === 1 ? r.dep : r.dest) : '';
+const speedBucket = v => v < 5 ? 'stop' : v < 15 ? 'slow' : 'go';
+
+// Taipei ETA codes: -1 not departed, -2 skipped by traffic control, -3 last bus gone, -4 no service today
+function etaText(v){
+  if (v == null) return '無資料';
+  if (v >= 0) return v < 60 ? '即將進站' : `${Math.floor(v / 60)} 分`;
+  return { '-1': '尚未發車', '-2': '交管不停靠', '-3': '末班已過', '-4': '今日未營運' }[v] || '無資料';
+}
+function etaClass(v){
+  if (v == null || v < 0) return '';
+  return v < 60 ? 'soon' : v < 180 ? 'near' : 'min';
+}
+function etaSortKey(v){ return v == null ? 1e9 : v >= 0 ? v : 1e8 - v; }
+
+async function loadBusStatic(){
+  const [R, S, L] = await Promise.all([gz('GetRoute'), gz('GetStop'), gz('GetStopLocation')]);
+  for (const r of R.BusInfo) {
+    pathToRoute.set(r.pathAttributeId, r.Id);
+    if (!routes.has(r.Id)) routes.set(r.Id, {
+      id: r.Id, name: r.nameZh, dep: r.departureZh, dest: r.destinationZh, provider: r.providerName,
+      first: hhmm(r.goFirstBusTime), last: hhmm(r.goLastBusTime),
+      peak: headway(r.peakHeadway), off: headway(r.offPeakHeadway), desc: r.headwayDesc || ''
+    });
+  }
+  for (const s of S.BusInfo) {
+    const stop = { id: s.Id, route: s.routeId, dir: s.goBack === '1' ? 1 : 0, seq: s.seqNo, name: s.nameZh,
+      loc: s.stopLocationId, lng: +(s.showLon || s.longitude), lat: +(s.showLat || s.latitude) };
+    stopById.set(stop.id, stop);
+    if (!routeStops.has(stop.route)) routeStops.set(stop.route, [[], []]);
+    routeStops.get(stop.route)[stop.dir].push(stop);
+    if (!stopsAtLoc.has(stop.loc)) stopsAtLoc.set(stop.loc, []);
+    stopsAtLoc.get(stop.loc).push(stop);
+  }
+  for (const pair of routeStops.values()) for (const list of pair) list.sort((a, b) => a.seq - b.seq);
+  stopLocGeo = { type: 'FeatureCollection', features: L.BusInfo.filter(l => stopsAtLoc.has(l.id)).map(l => ({
+    type: 'Feature', id: l.id, geometry: { type: 'Point', coordinates: [+l.lon, +l.lat] },
+    properties: { id: l.id, name: l.name, address: l.address }
+  })) };
+  map.getSource('bstops')?.setData(stopLocGeo);
+
+  const names = [...new Set([...routes.values()].map(r => r.name))].sort((a, b) => a.localeCompare(b, 'zh-Hant', { numeric: true }));
+  $('routeList').innerHTML = names.map(n => `<option value="${esc(n)}"></option>`).join('');
+  $('popular').innerHTML = ['307', '262', '紅25', '藍1', '綠1', '棕9'].filter(n => names.includes(n))
+    .map(n => `<button type="button" data-route="${esc(n)}">${esc(n)}</button>`).join('');
+  staticReady = true;
+}
+
+async function loadBuses(){
+  const D = await gz('GetBusData');
+  const prev = new Map(buses.map(b => [b.id, b.pos]));
+  buses = [];
+  for (const b of D.BusInfo) {
+    if (b.DutyStatus !== '1' || b.RouteID === '0') continue;
+    const rid = pathToRoute.get(+b.RouteID), r = routes.get(rid);
+    if (!r) continue;
+    const to = [+b.Longitude, +b.Latitude];
+    let from = prev.get(b.BusID);
+    if (!from || Math.abs(from[0] - to[0]) + Math.abs(from[1] - to[1]) > .02) from = to;   // >~2 km: jump, don't glide
+    buses.push({ id: b.BusID, route: rid, name: r.name, dir: b.GoBack === '1' ? 1 : 0,
+      speed: +b.Speed, az: +b.Azimuth, time: b.DataTime, from: [...from], to, pos: [...from] });
+  }
+  busUpdated = (D.EssentialInfo?.UpdateTime || '').slice(11, 16);
+  updateBusView(); busStats(); syncTrack(); TPFX.call('onBuses'); render();
+  if (selRoute) renderRoutePanel();
+}
+async function loadEta(){
+  const E = await gz('GetEstimateTime');
+  eta = new Map(E.BusInfo.map(e => [e.StopID, +e.EstimateTime]));
+  etaAt = Date.now();
+  syncTrack();
+  TPFX.call('onEta');
+  if (selRoute) renderRoutePanel();
+  if (popup && popup.isOpen()) popup.setHTML(popupHTML(popupLoc));
+}
+function updateBusView(){ busView = selRoute ? buses.filter(b => b.route === selRoute) : buses; }
+
+function busStats(){
+  const c = { stop: 0, slow: 0, go: 0 };
+  for (const b of buses) c[speedBucket(b.speed)]++;
+  $('busN').textContent = buses.length.toLocaleString('en-US');
+  $('busStop').textContent = c.stop; $('busSlow').textContent = c.slow; $('busGo').textContent = c.go;
+  [c.go, c.slow, c.stop].forEach((n, i) => { $('busFlow').children[i].style.flexGrow = n; });
+  $('busUpd').textContent = `公車位置 ${busUpdated} 更新 · 約每 ${BUS_REFRESH} 秒`;
+  updateSummary();
+}
+// one line shown in place of the panel when it is collapsed
+function updateSummary(){
+  const parts = [];
+  if (buses.length) parts.push(`公車 ${buses.length.toLocaleString('en-US')} 輛行駛中`);
+  if (stations.length) parts.push(`YouBike ${$('total').textContent} ${$('totalLabel').textContent}`);
+  $('summary').textContent = parts.join(' · ') || '資料讀取中…';
+}
+
+/* ---------- route selection ---------- */
+function selectRoute(id, dir = 0){
+  const r = routes.get(id), pair = routeStops.get(id);
+  if (!r || !pair) return;
+  hideInfo();
+  if (innerWidth <= 1100) setPanel(false);   // tablets and phones: give the map room next to the route panel
+  selRoute = id; selDir = pair[dir].length ? dir : (dir ? 0 : 1);
+  routeView = {
+    paths: [0, 1].filter(d => pair[d].length > 1).map(d => ({ dir: d, path: pair[d].map(s => [s.lng, s.lat]) })),
+    stops: [...pair[0], ...pair[1]]
+  };
+  updateBusView();
+  loadShape(id);
+  $('rName').textContent = r.name;
+  const meta = [r.provider, r.first && `首班 ${r.first}`, r.last && `末班 ${r.last}`, r.peak && `尖峰 ${r.peak}一班`, r.off && `離峰 ${r.off}一班`].filter(Boolean);
+  $('rMeta').textContent = meta.join(' · ');
+  const dirBtns = $('rDirs').querySelectorAll('button');
+  dirBtns[0].textContent = `往 ${r.dest}`; dirBtns[1].textContent = `往 ${r.dep}`;
+  dirBtns[1].hidden = !pair[1].length; dirBtns[0].hidden = !pair[0].length;
+  $('routePanel').hidden = false;
+  $('routeQ').value = r.name;
+  setDir(selDir, true);
+  const all = routeView.stops;
+  if (all.length) {
+    const b = all.reduce((bb, s) => bb.extend([s.lng, s.lat]), new maplibregl.LngLatBounds([all[0].lng, all[0].lat], [all[0].lng, all[0].lat]));
+    const wide = innerWidth > 720;
+    // leave room for both side panels, but never squeeze the visible map below ~40% of the width
+    let left = 360, right = 410;
+    const room = innerWidth * .6;
+    if (left + right > room) { const f = room / (left + right); left *= f; right *= f; }
+    map.fitBounds(b, { padding: wide ? { top: 60, bottom: 60, left, right } : { top: innerHeight * .46, bottom: innerHeight * .5, left: 30, right: 30 }, pitch: 45, duration: reduceMotion.matches ? 0 : 1600, maxZoom: 15.5 });
+  }
+}
+function setDir(d, force){
+  if (!force && d === selDir) return;
+  selDir = d;
+  $('rDirs').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.dir === d));
+  renderRoutePanel(); render();
+}
+function clearRoute(){
+  selRoute = null; routeView = { paths: [], stops: [] };
+  $('routePanel').hidden = true; $('routeQ').value = '';
+  updateBusView(); render();
+}
+function renderRoutePanel(){
+  if (!selRoute) return;
+  const list = routeStops.get(selRoute)[selDir];
+  const dirBuses = buses.filter(b => b.route === selRoute && b.dir === selDir);
+  // mark the stop each running bus is closest to (within ~400 m)
+  const busAt = new Set();
+  for (const b of dirBuses) {
+    let best = null, bd = 1e9;
+    for (const s of list) { const d = (s.lng - b.to[0]) ** 2 + (s.lat - b.to[1]) ** 2; if (d < bd) { bd = d; best = s; } }
+    if (best && bd < 1.6e-5) busAt.add(best.id);
+  }
+  const c = `rgb(${DIRC[selDir]})`;
+  $('rNote').textContent = shapeOf(selRoute)?.[selDir]
+    ? `這個方向有 ${dirBuses.length} 輛車在跑。路線取自 OpenStreetMap 的實際道路，公車在兩次定位之間依到站時間沿路推算前進。`
+    : `這個方向有 ${dirBuses.length} 輛車在跑。這條路線還沒有道路資料，地圖上的線只是依站序連接站牌，公車畫在最後一次回報的位置。`;
+  $('rStops').style.setProperty('--dc', c);
+  $('rStops').innerHTML = list.map(s => {
+    const v = eta.get(s.id);
+    return `<li class="${busAt.has(s.id) ? 'bus' : ''}"><button type="button" data-stop="${s.id}">
+      <span class="dot">${busAt.has(s.id) ? TPArt.bus() : ''}</span><span class="nm">${esc(s.name)}</span><span class="eta ${etaClass(v)}">${etaText(v)}</span></button></li>`;
+  }).join('');
+}
+function focusStop(id, scroll){
+  const s = stopById.get(id); if (!s) return;
+  map.flyTo({ center: [s.lng, s.lat], zoom: Math.max(map.getZoom(), 16.8), pitch: 58, duration: reduceMotion.matches ? 0 : 1400 });
+  if (scroll) $('rStops').querySelector(`[data-stop="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+
+/* ---------- continuous movement for every bus ---------- */
+// Each bus is placed at a distance m (metres) along a line for its route and direction:
+// the real road (shapes/roads.json, built from OpenStreetMap by tools/build_roads.mjs). Between GPS fixes it advances at the speed that reaches the next stop
+// when the ETA says, and is eased toward each new fix instead of jumping. A bus that
+// has left its route (detour, depot, wrong route code) is drawn at its reported position instead.
+const LAT0 = 25.05, LNG0 = 121.53, KX = Math.cos(LAT0 * Math.PI / 180) * 111320, KY = 110540;
+const toXY = (lng, lat) => [(lng - LNG0) * KX, (lat - LAT0) * KY];
+const shapes = new Map();       // route id -> [road line, road line] per direction, or null (decoded on first use)
+let roadData = {};              // route id -> encoded road lines, as in shapes/roads.json
+const lines = new Map();        // route id * 2 + dir -> line the bus moves along
+const trackState = new Map();   // bus plate -> movement state
+let trackRaf = 0;
+
+function stopLine(list){
+  const coords = list.map(s => [s.lng, s.lat]), pts = coords.map(c => toXY(c[0], c[1])), cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  return { coords, pts, cum, stops: list.map((s, i) => ({ id: s.id, m: cum[i] })), length: cum[cum.length - 1], road: false };
+}
+function lineFor(route, dir){
+  const k = route * 2 + dir;
+  if (!lines.has(k)) {
+    const sh = shapeOf(route), list = routeStops.get(route)?.[dir];
+    lines.set(k, sh && sh[dir] ? sh[dir] : list && list.length > 1 ? stopLine(list) : null);
+  }
+  return lines.get(k);
+}
+async function preloadShapes(){
+  try { const r = await fetch('shapes/roads.json', { cache: 'no-cache' }); if (r.ok) roadData = (await r.json()).routes; }
+  catch (e) { console.warn('roads.json', e); }   // without it buses are still drawn, at their reported positions
+}
+function loadShape(id){
+  const s = shapeOf(id);
+  if (!s) return;
+  routeView.paths = [0, 1].map(d => s[d] ? { dir: d, path: s[d].coords }
+    : routeView.paths.find(p => p.dir === d)).filter(Boolean);
+  renderRoutePanel(); render();
+}
+function shapeOf(id){
+  if (!shapes.has(id)) shapes.set(id, roadData[id] ? roadData[id].map(d => d && roadLine(d)) : null);
+  return shapes.get(id);
+}
+function roadLine({ p, s }){
+  const coords = [], pts = [], cum = [], stops = [];
+  let i = 0, lng = 0, lat = 0;
+  const next = () => { let r = 0, k = 0, c; do { c = p.charCodeAt(i++) - 63; r |= (c & 31) << k; k += 5; } while (c >= 32); return r & 1 ? ~(r >> 1) : r >> 1; };
+  while (i < p.length) {
+    lng += next(); lat += next();
+    const c = [lng / 1e6, lat / 1e6], q = toXY(c[0], c[1]), n = pts.length;
+    cum.push(n ? cum[n - 1] + Math.hypot(q[0] - pts[n - 1][0], q[1] - pts[n - 1][1]) : 0);
+    coords.push(c); pts.push(q);
+  }
+  for (let k = 0; k < s.length; k += 2) stops.push({ id: s[k], m: cum[s[k + 1]] });
+  return { coords, pts, cum, stops, length: cum[cum.length - 1], road: true };
+}
+
+// nearest point on the line (optionally at or after measure lo): {dist, m, score}
+// with a heading, stretches that run the other way count as 60 m further off, so that a bus is
+// not put on the wrong pass where a route uses the same road twice
+function projectOn(sh, lng, lat, lo = -Infinity, az = null){
+  const [qx, qy] = toXY(lng, lat);
+  let best = { dist: Infinity, m: 0, score: Infinity };
+  const hx = az == null ? 0 : Math.sin(az * Math.PI / 180), hy = az == null ? 0 : Math.cos(az * Math.PI / 180);
+  for (let i = 0; i < sh.pts.length - 1; i++) {
+    if (sh.cum[i + 1] < lo) continue;
+    const [ax, ay] = sh.pts[i], [bx, by] = sh.pts[i + 1], dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1e-9;
+    const t = Math.max(0, Math.min(1, ((qx - ax) * dx + (qy - ay) * dy) / L2));
+    const dist = Math.hypot(qx - (ax + t * dx), qy - (ay + t * dy));
+    const score = dist + (az != null && dx * hx + dy * hy < -.2 * Math.sqrt(L2) ? 60 : 0);
+    if (score < best.score) best = { dist, m: sh.cum[i] + t * Math.sqrt(L2), score };
+  }
+  return best;
+}
+// position and heading at measure m
+function pointAt(sh, m){
+  const c = sh.cum; m = Math.max(0, Math.min(sh.length, m));
+  let lo = 0, hi = c.length - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (c[mid] <= m) lo = mid; else hi = mid; }
+  const t = (m - c[lo]) / ((c[hi] - c[lo]) || 1), a = sh.coords[lo], b = sh.coords[hi];
+  const [ax, ay] = sh.pts[lo], [bx, by] = sh.pts[hi];
+  return { lng: a[0] + (b[0] - a[0]) * t, lat: a[1] + (b[1] - a[1]) * t, az: (Math.atan2(bx - ax, by - ay) * 180 / Math.PI + 360) % 360 };
+}
+
+const OFF_ROUTE = 120;   // metres; nearer than this is GPS drift between buildings, not a detour
+// called on every new GPS batch or ETA batch: refresh each bus's observed position and speed
+function syncTrack(){
+  const now = Date.now(), seen = new Set();
+  for (const b of buses) {
+    seen.add(b.id);
+    const prev = trackState.get(b.id);
+    const tObs = Date.parse(b.time.replace(' ', 'T') + '+08:00') || now;
+    // prefer the reported direction; switch only if the other line fits much better
+    const road = d => { const l = lineFor(b.route, d); return l && l.road ? l : null; }, az = b.speed >= 8 ? b.az : null;
+    let dir = b.dir, sh = road(dir);
+    let fix = sh ? projectOn(sh, b.to[0], b.to[1], prev && prev.line === sh ? prev.mObs - 150 : -Infinity, az) : { dist: Infinity, score: Infinity };
+    if (sh && fix.score > 40) fix = projectOn(sh, b.to[0], b.to[1], -Infinity, az);
+    const other = road(1 - dir);
+    if (other && fix.score > 40) {
+      const f2 = projectOn(other, b.to[0], b.to[1], -Infinity, az);
+      if (f2.score < fix.score - 25) { dir = 1 - dir; sh = other; fix = f2; }
+    }
+    if (!sh || fix.dist > OFF_ROUTE) {   // not on its route: glide from one reported position to the next
+      const st = prev && prev.free ? prev : { lng: b.pos[0], lat: b.pos[1], az: b.az };
+      Object.assign(st, { free: true, line: null, fx: b.to[0], fy: b.to[1], tObs, v: 0, heading: b.az, bus: b });
+      trackState.set(b.id, st);
+      continue;
+    }
+    const next = sh.stops.find(s => s.m > fix.m + 8);
+    let v = b.speed / 3.6;
+    const e = next ? eta.get(next.id) : null;
+    if (next && e != null && e >= 0) v = (next.m - fix.m) / Math.max(8, e - (now - etaAt) / 1000);
+    if (b.speed === 0 && next && next.m - fix.m < 40) v = 0;   // dwelling at a stop
+    v = Math.max(0, Math.min(15, v));
+    // a bus still doing 15 km/h+ will probably not stop at the next pole, so let it run on to the one after
+    const after = next && b.speed >= 15 ? sh.stops.find(s => s.m > next.m + 8) : null;
+    const cap = after ? after.m + 15 : next ? next.m + 15 : sh.length;
+    let st = prev && prev.line === sh ? prev : null;
+    if (!st) {   // new to this line: start from where it is drawn now so it does not jump
+      const here = projectOn(sh, b.pos[0], b.pos[1]);
+      st = { m: here.dist < 80 ? here.m : fix.m, az: b.az };
+    }
+    Object.assign(st, { free: false, line: sh, dir, mObs: fix.m, tObs, v, cap, bus: b });
+    trackState.set(b.id, st);
+  }
+  for (const id of [...trackState.keys()]) if (!seen.has(id)) trackState.delete(id);
+}
+
+// one animation loop for all buses, drawn at about 30 frames a second
+function startTrack(){
+  cancelAnimationFrame(trackRaf);
+  let last = performance.now(), acc = 0;
+  const turn = (from, to, k) => from + ((((to - from) % 360) + 540) % 360 - 180) * k;
+  const step = now => {
+    acc += Math.min(.25, (now - last) / 1000); last = now;
+    if (acc >= 1 / 30) {
+      const wall = Date.now(), still = reduceMotion.matches;
+      const k = still ? 1 : 1 - Math.exp(-acc / .9), kTurn = still ? 1 : 1 - Math.exp(-acc / .35);
+      for (const st of trackState.values()) {
+        const b = st.bus, ahead = Math.min(45, Math.max(0, (wall - st.tObs) / 1000));
+        let az;
+        if (st.free) {
+          const d = st.v * Math.min(ahead, 25), r = st.heading * Math.PI / 180;
+          const tx = st.fx + d * Math.sin(r) / KX, ty = st.fy + d * Math.cos(r) / KY;
+          if (Math.abs(tx - st.lng) * KX + Math.abs(ty - st.lat) * KY > 800) { st.lng = tx; st.lat = ty; }
+          else { st.lng += (tx - st.lng) * k; st.lat += (ty - st.lat) * k; }
+          b.pos[0] = st.lng; b.pos[1] = st.lat; az = st.heading;
+        } else {
+          // where the bus should be now: last fix plus predicted travel, never past the next stop
+          const p = Math.min(st.cap, st.mObs + st.v * ahead), gap = p - st.m;
+          if (Math.abs(gap) > 500) st.m = p;                        // lost track: snap
+          else if (gap > 0 || gap < -120) st.m += gap * k;          // small backward corrections: wait instead of reversing
+          const pt = pointAt(st.line, st.m);
+          b.pos[0] = pt.lng; b.pos[1] = pt.lat; b.dir = st.dir; az = pt.az;
+        }
+        st.az = turn(st.az ?? az, az, kTurn);
+        b.az = (st.az + 360) % 360;
+      }
+      TPFX.call('frame', now, acc);
+      acc = 0; busFrame++; render();
+    }
+    trackRaf = requestAnimationFrame(step);
+  };
+  trackRaf = requestAnimationFrame(step);
+}
+
+/* ---------- stop popup ---------- */
+let popup = null, popupLoc = null;
+function popupHTML(locId){
+  const f = stopLocGeo.features.find(x => x.id === locId);
+  const rows = (stopsAtLoc.get(locId) || []).map(s => ({ s, r: routes.get(s.route), v: eta.get(s.id) }))
+    .filter(x => x.r).sort((a, b) => etaSortKey(a.v) - etaSortKey(b.v));
+  return `<div class="pop"><h3>${esc(f?.properties.name || '')}</h3><p class="addr">${esc(f?.properties.address || '')}</p><ul>` +
+    rows.map(x => `<li><button type="button" data-pick="${x.r.id}" data-dir="${x.s.dir}"><span class="rn">${esc(x.r.name)}</span><span class="to">往 ${esc(dirName(x.r, x.s.dir))}</span><span class="eta ${etaClass(x.v)}">${etaText(x.v)}</span></button></li>`).join('') +
+    `</ul></div>`;
+}
+map.on('click', 'bus-stops-hit', e => {
+  const f = e.features[0]; if (!f) return;
+  hideInfo();
+  if (isPhone()) setPanel(false);
+  popupLoc = f.properties.id;
+  popup?.remove();
+  popup = new maplibregl.Popup({ offset: 10, maxWidth: 'min(300px, calc(100vw - 32px))' }).setLngLat(f.geometry.coordinates).setHTML(popupHTML(popupLoc)).addTo(map);
+});
+map.on('mouseenter', 'bus-stops-hit', () => map.getCanvas().style.cursor = 'pointer');
+map.on('mouseleave', 'bus-stops-hit', () => map.getCanvas().style.cursor = '');
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-pick]');
+  if (b) { popup?.remove(); selectRoute(+b.dataset.pick, +b.dataset.dir); }
+});
+
+/* ================= UI wiring ================= */
+const isPhone = () => innerWidth <= 720;
+function setPanel(open){
+  $('panel').classList.toggle('collapsed', !open);
+  $('panelToggle').setAttribute('aria-expanded', open);
+  $('panelToggle').setAttribute('aria-label', open ? '收合面板' : '展開面板');
+}
+$('panelToggle').onclick = () => setPanel($('panel').classList.contains('collapsed'));
+if (isPhone()) setPanel(false);   // phones start with just the summary line so the map is usable
+$('infoClose').onclick = hideInfo;
+$('infoActions').addEventListener('click', e => {
+  const fx = e.target.closest('[data-fx]');
+  if (fx && infoObj) { const [id, act] = fx.dataset.fx.split(':'); const m = TPFX.mods.find(x => x.id === id); if (m && m.onInfo) m.onInfo(act, infoObj.kind, infoObj.o); return; }
+  const b = e.target.closest('[data-info]'); if (!b || !infoObj) return;
+  const { o } = infoObj;
+  hideInfo();
+  if (b.dataset.info === 'fly') flyToStation(o); else selectRoute(o.route, o.dir);
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('infoCard').hidden) hideInfo(); });
+
+$('routeForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const q = $('routeQ').value.trim();
+  if (!q) return;
+  const r = [...routes.values()].find(x => x.name === q) || [...routes.values()].find(x => x.name.startsWith(q));
+  if (r) { $('busErr').hidden = true; selectRoute(r.id); }
+  else { $('busErr').textContent = `找不到「${q}」這條路線。台北市公車資料不含部分新北市路線。`; $('busErr').hidden = false; }
+});
+$('routeQ').addEventListener('change', () => { if ([...routes.values()].some(x => x.name === $('routeQ').value.trim())) $('routeForm').requestSubmit(); });
+$('popular').addEventListener('click', e => { const b = e.target.closest('[data-route]'); if (b) { $('routeQ').value = b.dataset.route; $('routeForm').requestSubmit(); } });
+$('rClose').onclick = clearRoute;
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && selRoute) clearRoute(); });
+$('rDirs').addEventListener('click', e => { const b = e.target.closest('[data-dir]'); if (b) setDir(+b.dataset.dir); });
+$('rStops').addEventListener('click', e => { const b = e.target.closest('[data-stop]'); if (b) focusStop(+b.dataset.stop); });
+
+$('lyBus').onchange = e => {
+  showBus = e.target.checked;
+  for (const id of ['bus-stops', 'bus-stops-hit', 'bus-stop-label']) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', showBus ? 'visible' : 'none');
+  if (!showBus) clearRoute();
+  render();
+};
+$('lyYb').onchange = e => {
+  showYb = e.target.checked;
+  if (map.getLayer('st-label')) map.setLayoutProperty('st-label', 'visibility', showYb ? 'visible' : 'none');
+  render();
+};
+document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
+  mode = b.dataset.mode;
+  document.querySelectorAll('[data-mode]').forEach(x => x.setAttribute('aria-pressed', x === b));
+  ybTotals(); render();
+});
+document.querySelectorAll('[data-base]').forEach(b => { b.onclick = () => setBase(b.dataset.base); b.setAttribute('aria-pressed', b.dataset.base === base); });
+TPTheme.onChange(t => { if (base !== 'photo') setBase(t === 'dark' ? 'night' : 'streets'); });
+$('relief').onchange = e => setRelief(e.target.checked);
+$('legend').innerHTML = [['empty','沒車可借'], ['low','少於兩成'], ['ok','充足'], ['full','沒位可還']]
+  .map(([k, t]) => `<span style="--c:rgb(${COLORS[k]})"><i></i>${t}</span>`).join('');
+
+/* ================= timers ================= */
+setInterval(() => {
+  countdown--;
+  $('next').textContent = `${Math.max(countdown, 0)} 秒後更新`;
+  if (countdown <= 0) loadYb();
+}, 1000);
+
+function busError(e){ $('busErr').textContent = `公車資料讀取失敗（${e.message}），稍後自動再試。`; $('busErr').hidden = false; }
+async function bootBus(){
+  try {
+    await loadBusStatic();
+    await preloadShapes();
+    await Promise.all([loadBuses(), loadEta()]);
+    startTrack();
+    $('busErr').hidden = true;
+  } catch (e) { busError(e); setTimeout(bootBus, 15000); return; }
+  const wanted = urlParams.get('route');
+  if (wanted) { const r = [...routes.values()].find(x => x.name === wanted); if (r) selectRoute(r.id); }
+  setInterval(() => loadBuses().catch(busError), BUS_REFRESH * 1000);
+  setInterval(() => loadEta().catch(busError), ETA_REFRESH * 1000);
+}
+
+loadYb();
+bootBus();
+</script>
+<script src="assets/fx-trails.js"></script>
+<script src="assets/fx-pulse.js"></script>
+<script src="assets/fx-isochrone.js"></script>
+<script src="assets/fx-camera.js"></script>
+<script src="assets/fx-battle.js"></script>
+<script src="assets/fx-battle-moves.js"></script>
+<script src="assets/fx-battle-city.js"></script>
+<script src="assets/fx-battle-audio.js"></script>
+<script src="assets/fx-rush.js"></script>
+<script src="assets/fx-rush-city.js"></script>
+<script src="assets/fx-rush-audio.js"></script>
+</body>
+</html>

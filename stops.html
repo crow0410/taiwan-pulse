@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#EAF4FB">
+<script src="assets/theme.js"></script>
+<title>公車站牌｜台北交通脈搏</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400;500;700;800&family=DotGothic16&display=swap">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+<style>
+/* desktop / tablet: stop list on the left, the chosen stop on the right
+   wide desktop: the chosen stop splits again — buses left, nearby YouBike right
+   phone: one column; picking a stop swaps the list for the details, with a back button */
+.split{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:clamp(16px,2.5vw,28px);align-items:start}
+.list-pane{position:sticky;top:84px;display:flex;flex-direction:column;gap:12px;max-height:calc(100vh - 104px)}
+.search-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+.locate{height:46px;padding:0 14px;border-radius:16px;border:2px solid var(--line);background:var(--card);color:var(--ink);font:14px var(--sans);cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.locate svg{width:18px;height:18px}
+.locate:hover{background:var(--card2)}
+.list-title{margin:0;font-size:13px;color:var(--ink-2)}
+.stop-list{background:var(--card);list-style:none;margin:0;padding:0;overflow:auto;border:2px solid var(--line);border-radius:var(--radius);scrollbar-width:thin}
+.stop-list button{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;width:100%;padding:12px 16px;border-top:1px solid var(--line)}
+.stop-list li:first-child button{border-top:0}
+.stop-list button:hover{background:var(--bg)}
+.stop-list button[aria-current="true"]{background:var(--card2);box-shadow:inset 4px 0 0 var(--bus)}
+.stop-list button:focus-visible{outline:2px solid var(--bus);outline-offset:-2px}
+.sname{font:700 16px/1.3 var(--sans);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ssub{grid-column:1;font-size:13px;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scount{grid-row:1/3;grid-column:2;font:700 12px var(--sans);padding:4px 8px;border-radius:999px;background:color-mix(in srgb,var(--bus) 16%,transparent);color:var(--bus-ink);white-space:nowrap}
+
+.detail{display:flex;flex-direction:column;gap:18px}
+.detail-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.detail h2{font-size:clamp(28px,4vw,42px)}
+.detail .meta{margin:6px 0 0;color:var(--ink-2);font-size:14px}
+.back{display:none}
+.body{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start}
+.signs{display:flex;flex-direction:column;gap:20px;min-width:0}
+.sign h3{font-size:15px;font-weight:500;color:var(--ink-2);margin:0 0 6px;display:flex;align-items:center;gap:8px}
+.sign h3 .dir{font:700 12px var(--sans);padding:3px 8px;border-radius:6px;background:var(--card2);color:var(--ink)}
+.arrivals{list-style:none;margin:0;padding:0}
+.arrivals li{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.arrivals li:first-child{border-top:0}
+.arrivals .rn{font:700 16px/1.2 var(--sans);color:var(--bus);text-decoration:none}
+.arrivals .rn:hover{text-decoration:underline}
+.arrivals .to{font-size:14px;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arrivals li.gone{opacity:.55}
+.bikes{position:sticky;top:84px;background:var(--bg2);border:2px solid var(--line);border-radius:var(--radius);padding:16px}
+.bikes h3{margin:0 0 4px;font-size:16px}
+.bikes .hint{margin:0 0 10px;font-size:12px;color:var(--ink-2)}
+.bikes ul{list-style:none;margin:0;padding:0}
+.bikes li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
+.bikes li:first-child{border-top:0}
+.bikes .bn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bikes .bd{grid-column:1;font:12px var(--mono);color:var(--ink-2)}
+.bikes .pill{grid-row:1/3;grid-column:2;align-self:center}
+.empty-state{color:var(--ink-2);padding:48px 0;text-align:center}
+.updated{font:12px var(--mono);color:var(--ink-2)}
+
+@media (max-width:1100px){
+  .body{grid-template-columns:minmax(0,1fr)}
+  .bikes{position:static}
+}
+@media (max-width:760px){
+  .split{grid-template-columns:minmax(0,1fr)}
+  .list-pane{position:static;max-height:none}
+  .stop-list{max-height:none}
+  .split.show-detail .list-pane{display:none}
+  .split:not(.show-detail) .detail-pane{display:none}
+  .back{display:inline-flex}
+  .detail-head .btn-row{width:100%}
+  .detail-head .btn-row .btn{flex:1}
+  /* phone: nearby bikes become a horizontal strip of small cards above the bus list */
+  .body{display:flex;flex-direction:column-reverse}
+  .body > *{min-width:0;max-width:100%}
+  .bikes{background:none;border:0;padding:0;width:100%}
+  .bikes ul{display:flex;gap:10px;max-width:100%;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px;scrollbar-width:none}
+  .bikes li{flex:0 0 62%;scroll-snap-align:start;border:2px solid var(--line);border-radius:16px;padding:12px;background:var(--card)}
+  .bikes li:first-child{border-top:1px solid var(--line)}
+}
+</style>
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="index.html"><svg aria-hidden="true" viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#FFC530"/><rect x="7" y="7" width="26" height="25" rx="8" fill="#1766C9"/><rect x="10.500" y="10.500" width="19" height="9" rx="4" fill="#E9F6FF"/><circle cx="14" cy="24" r="1.800" fill="#fff"/><circle cx="26" cy="24" r="1.800" fill="#fff"/><path d="M17.500 25q2.500 2.800 5 0" fill="none" stroke="#fff" stroke-width="1.800" stroke-linecap="round"/><rect x="10" y="31" width="5" height="4" rx="1.500" fill="#17324D"/><rect x="25" y="31" width="5" height="4" rx="1.500" fill="#17324D"/></svg>台北交通脈搏</a>
+    <div class="head-end">
+      <nav class="nav" id="nav" aria-label="主要頁面">
+      <a href="index.html">首頁</a><a href="map.html">即時地圖</a><a href="plan.html">規劃路程</a><a href="youbike.html">YouBike</a><a href="routes.html" aria-current="true">公車</a><a href="about.html">關於</a>
+    </nav>
+      <button class="theme-btn" type="button" data-theme-toggle aria-label="切換淺色或深色模式"></button>
+    </div>
+  </div>
+</header>
+
+<main class="section">
+  <div class="wrap">
+    <div class="section-h">
+      <div>
+        <p class="eyebrow">到站時間每 30 秒更新</p>
+        <h1 class="page-title">公車站牌</h1>
+        <p class="lede">這一站有哪些車、還要等多久，附近的 YouBike 還剩幾輛。</p>
+      </div>
+    </div>
+
+    <div class="split" id="split">
+      <div class="list-pane">
+        <div class="search-row">
+          <div class="field"><label for="q">搜尋站名</label><input class="input" id="q" type="search" placeholder="例如 公館、台北車站" autocomplete="off" enterkeyhint="search"></div>
+          <button class="locate" type="button" id="locate"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>附近</button>
+        </div>
+        <p class="list-title" id="listTitle">讀取站牌資料中，第一次大約需要幾秒…</p>
+        <ul class="stop-list" id="list"></ul>
+      </div>
+
+      <div class="detail-pane">
+        <div class="card detail" id="detail">
+          <div data-nap="go">從列表選一個站，或按「附近」找離你最近的站</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap"><span>資料來源：臺北市公車動態資訊中心、臺北市政府開放資料（YouBike 2.0）</span><span><a href="index.html">回首頁</a></span><a href="about.html">關於這個網站</a></div>
+</footer>
+
+<script src="assets/art.js"></script>
+<script src="assets/site.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const BEARING = { N: '往北', NE: '往東北', E: '往東', SE: '往東南', S: '往南', SW: '往西南', W: '往西', NW: '往西北' };
+  const routes = new Map();          // route id → { name, dep, dest }
+  const stations = new Map();        // stop name → { name, lng, lat, signs: Map(stopLocationId → { addr, bearing, lng, lat, rows: [] }) }
+  let eta = new Map(), bikes = [], sel = null, here = null, mode = 'popular', at = '';
+
+  // metres between two points; plenty accurate inside one city
+  const dist = (a, b) => Math.hypot((a.lng - b.lng) * 111320 * Math.cos(a.lat * Math.PI / 180), (a.lat - b.lat) * 110540);
+  const fmtDist = m => m < 1000 ? `${Math.round(m / 10) * 10} 公尺` : `${(m / 1000).toFixed(1)} 公里`;
+  const routeCount = st => new Set([...st.signs.values()].flatMap(g => g.rows.map(r => r.route))).size;
+
+  function drawList(){
+    const q = $('q').value.trim();
+    let list = [...stations.values()], title;
+    if (q) {
+      list = list.filter(s => s.name.includes(q)).sort((a, b) => (a.name.indexOf(q) - b.name.indexOf(q)) || routeCount(b) - routeCount(a));
+      title = `找到 ${list.length} 個站`;
+    } else if (mode === 'near' && here) {
+      list = list.map(s => ({ s, d: dist(s, here) })).sort((a, b) => a.d - b.d).slice(0, 30).map(x => (x.s.d = x.d, x.s));
+      title = '離你最近的站';
+    } else {
+      list.sort((a, b) => routeCount(b) - routeCount(a));
+      title = '經過路線最多的站';
+    }
+    list = list.slice(0, 80);
+    $('listTitle').textContent = title;
+    $('list').innerHTML = list.map(s => {
+      const sub = mode === 'near' && !q && s.d != null ? fmtDist(s.d) : `${s.signs.size} 個站牌`;
+      return `<li><button type="button" data-name="${TP.esc(s.name)}" ${s.name === sel ? 'aria-current="true"' : ''}>
+        <span class="sname">${TP.esc(s.name)}</span><span class="scount">${routeCount(s)} 條</span>
+        <span class="ssub">${sub}</span></button></li>`;
+    }).join('') || '<li class="empty-state">沒有這個站名，換個關鍵字試試。</li>';
+  }
+
+  function drawDetail(){
+    const st = stations.get(sel);
+    if (!st) return;
+    const signs = [...st.signs.values()].sort((a, b) => b.rows.length - a.rows.length);
+    const sortKey = v => v == null ? 1e9 + 2 : v < 0 ? 1e9 - v : v;     // live times first, then status codes
+    const signHtml = signs.map(g => {
+      const rows = g.rows.slice().sort((a, b) => sortKey(eta.get(a.stop)) - sortKey(eta.get(b.stop)));
+      return `<section class="sign">
+        <h3>${g.bearing && BEARING[g.bearing] ? `<span class="dir">${BEARING[g.bearing]}</span>` : ''}${TP.esc(g.addr || '站牌')}</h3>
+        <ul class="arrivals">${rows.map(r => {
+          const v = eta.get(r.stop), rt = routes.get(r.route);
+          return `<li class="${v == null || v < 0 ? 'gone' : ''}">
+            <a class="rn" href="routes.html#${r.route}">${TP.esc(rt.name)}</a>
+            <span class="to">往 ${TP.esc(r.back ? rt.dep : rt.dest)}</span>
+            <span class="eta ${TP.etaClass(v)}">${TP.etaText(v)}</span></li>`;
+        }).join('')}</ul></section>`;
+    }).join('');
+
+    const near = bikes.map(b => ({ b, d: dist(b, st) })).filter(x => x.d <= 400).sort((a, b) => a.d - b.d).slice(0, 6);
+    const bikeHtml = near.length ? near.map(({ b, d }) => {
+      const [cls] = TP.bikeState(b);
+      return `<li><span class="bn">${TP.esc(b.name)}</span><span class="bd">走路約 ${Math.max(1, Math.round(d / 75))} 分 · ${fmtDist(d)}</span><span class="pill ${cls}">${b.rent} 輛</span></li>`;
+    }).join('') : '<li style="color:var(--ink-2)">400 公尺內沒有 YouBike 站。</li>';
+
+    const total = routeCount(st);
+    $('detail').innerHTML = `
+      <div class="detail-head">
+        <div><h2>${TP.esc(st.name)}</h2><p class="meta">${total} 條路線 · ${st.signs.size} 個站牌${here ? ` · 離你 ${fmtDist(dist(st, here))}` : ''}</p></div>
+        <div class="btn-row">
+          <button class="btn ghost back" type="button" id="backBtn">← 回站牌列表</button>
+          <a class="btn ghost" href="plan.html?from=${encodeURIComponent(st.name)}">從這站出發</a>
+          <a class="btn" href="map.html?at=${st.lng},${st.lat}">在地圖上看</a>
+        </div>
+      </div>
+      <div class="body">
+        <div class="signs">${signHtml}</div>
+        <aside class="bikes" aria-label="附近 YouBike">
+          <h3>附近的 YouBike</h3><p class="hint">400 公尺內，數字是現在可以借的車</p>
+          <ul>${bikeHtml}</ul>
+        </aside>
+      </div>
+      <p class="updated">${at && `更新於 ${at}`}</p>`;
+  }
+
+  function select(name){
+    if (!stations.has(name)) return;
+    sel = name;
+    history.replaceState(null, '', '#' + encodeURIComponent(name));
+    drawList(); drawDetail();
+    $('split').classList.add('show-detail');
+    if (innerWidth <= 760) $('split').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  $('list').addEventListener('click', e => { const b = e.target.closest('[data-name]'); if (b) select(b.dataset.name); });
+  $('detail').addEventListener('click', e => { if (e.target.closest('#backBtn')) $('split').classList.remove('show-detail'); });
+  $('q').addEventListener('input', drawList);
+  $('locate').addEventListener('click', () => {
+    if (!navigator.geolocation) { $('listTitle').textContent = '這個瀏覽器不支援定位。'; return; }
+    $('listTitle').textContent = '定位中…';
+    navigator.geolocation.getCurrentPosition(p => {
+      here = { lng: p.coords.longitude, lat: p.coords.latitude };
+      mode = 'near'; $('q').value = '';
+      drawList();
+      const first = $('list').querySelector('[data-name]');
+      if (first && innerWidth > 760) select(first.dataset.name);
+    }, () => { $('listTitle').textContent = '沒辦法取得位置，請確認已允許定位，或直接搜尋站名。'; }, { enableHighAccuracy: true, timeout: 10000 });
+  });
+
+  async function loadLive(){
+    const [E, Y] = await Promise.all([TP.gz('GetEstimateTime'), TP.youbike().catch(() => bikes)]);
+    eta = new Map(E.map(e => [e.StopID, +e.EstimateTime]));
+    bikes = Y;
+  }
+
+  (async () => {
+    try {
+      const [R, S] = await Promise.all([TP.gz('GetRoute'), TP.gz('GetStop')]);
+      for (const r of R) if (!routes.has(r.Id)) routes.set(r.Id, { name: r.nameZh, dep: r.departureZh, dest: r.destinationZh });
+      for (const s of S) {
+        if (!routes.has(s.routeId)) continue;
+        const lng = +(s.showLon || s.longitude), lat = +(s.showLat || s.latitude);
+        if (!stations.has(s.nameZh)) stations.set(s.nameZh, { name: s.nameZh, lng, lat, signs: new Map() });
+        const st = stations.get(s.nameZh);
+        if (!st.signs.has(s.stopLocationId)) st.signs.set(s.stopLocationId, { addr: s.address, bearing: s.bearing, lng, lat, rows: [] });
+        const g = st.signs.get(s.stopLocationId);
+        if (!g.rows.some(r => r.route === s.routeId && r.back === (s.goBack === '1')))
+          g.rows.push({ stop: s.Id, route: s.routeId, back: s.goBack === '1' });
+      }
+      // the station point is the middle of its signs, so distance and the map link land between them
+      for (const st of stations.values()) {
+        const g = [...st.signs.values()];
+        st.lng = g.reduce((n, x) => n + x.lng, 0) / g.length;
+        st.lat = g.reduce((n, x) => n + x.lat, 0) / g.length;
+      }
+      await loadLive();
+      at = new Date().toTimeString().slice(0, 5);
+      drawList();
+      const fromHash = decodeURIComponent(location.hash.slice(1));
+      if (fromHash) select(fromHash);
+      setInterval(async () => { try { await loadLive(); at = new Date().toTimeString().slice(0, 5); if (sel) drawDetail(); } catch (_) {} }, 30000);
+    } catch (e) {
+      $('listTitle').innerHTML = `<span class="err">讀取失敗（${TP.esc(e.message)}），請稍後重新整理。</span>`;
+    }
+  })();
+})();
+</script>
+</body>
+</html>

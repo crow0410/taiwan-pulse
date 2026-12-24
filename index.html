@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#EAF4FB">
+<script src="assets/theme.js"></script>
+<title>台北交通脈搏</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400;500;700;800&family=DotGothic16&display=swap">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+<style>
+/* hero: a Taipei street under the headline. Every bus that drives by is a real one that is on the road right now */
+body{background:linear-gradient(var(--s-sky),var(--s-sky)) no-repeat 0 0/100% 420px,var(--bg)}
+.hero{position:relative;background:var(--s-sky);overflow:hidden;min-height:clamp(640px,calc(100vh - 64px),800px);display:flex}
+.hero .wrap{position:relative;z-index:3;width:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,380px);gap:32px;pointer-events:none}
+.hero .wrap > *{pointer-events:auto}
+.say{padding-top:clamp(24px,5vh,56px);align-self:start}
+.hero h1{font-size:clamp(36px,5.6vw,64px);font-weight:800;line-height:1.16}
+.hero h1 b{font-weight:800;font-variant-numeric:tabular-nums;color:var(--bus-ink)}
+.hero .lede{color:var(--ink);margin:14px 0 24px;max-width:26em}
+.live-note{margin:0;font-size:14px;color:var(--ink)}
+
+/* the scene */
+.scene{position:absolute;inset:auto 0 0;height:460px;z-index:1}
+.street{position:absolute;inset:0;width:100%;height:100%}
+.sun{position:absolute;z-index:0;top:44px;left:56%;width:84px;height:84px;border-radius:50%;background:#FFD75E}
+.cloud{position:absolute;z-index:0;width:150px;height:44px;border-radius:30px;background:#fff;opacity:.9}
+.cloud::before{content:"";position:absolute;left:34px;top:-24px;width:66px;height:66px;border-radius:50%;background:inherit}
+.cloud.a{left:47%;top:120px}.cloud.b{left:6%;top:47%;transform:scale(.7)}.cloud.c{left:88%;top:84px;transform:scale(.8)}
+.night .sun{background:#FFF1C2;box-shadow:inset -18px 8px 0 #E6D196}
+.night .cloud{opacity:.12}
+.lane{position:absolute;left:0;right:0;height:0}
+.lane.far{bottom:118px}.lane.near{bottom:64px;z-index:2}
+.cab{all:unset;box-sizing:border-box;position:absolute;left:0;bottom:0;width:148px;cursor:pointer;will-change:transform}
+.lane.far .cab{width:124px}
+.cab:focus-visible{outline:3px solid var(--yolk);outline-offset:4px;border-radius:18px}
+.bubble{position:absolute;z-index:6;left:0;bottom:176px;width:196px;padding:12px 14px;border-radius:18px;background:var(--card);color:var(--ink);box-shadow:var(--shadow);font-size:14px;line-height:1.5}
+.bubble::after{content:"";position:absolute;left:var(--tip,50%);bottom:-7px;width:16px;height:16px;margin-left:-8px;background:inherit;transform:rotate(45deg);border-radius:4px}
+.bubble b{display:block;font-size:17px;line-height:1.35}
+.bubble a{display:inline-block;margin-top:4px;color:var(--bus-ink);font-weight:700}
+.dock{position:absolute;z-index:3;left:max(20px,calc(50% - 570px));bottom:6px;display:flex;align-items:flex-end;gap:10px;text-decoration:none}
+.dock .rack{display:flex}
+.dock .rack svg{width:50px;margin-right:-12px}
+.dock .rack .gone{opacity:.2}
+.dock .tagline{padding:6px 12px;border-radius:12px;background:var(--card);color:var(--ink);font-size:13px;line-height:1.35}
+.dock .tagline b{display:block;font-size:14px}
+.rainfall{position:absolute;inset:0;z-index:2;pointer-events:none;background:repeating-linear-gradient(100deg,transparent 0 22px,rgb(255 255 255 / .5) 22px 23.5px,transparent 23.5px 47px);-webkit-mask:repeating-linear-gradient(0deg,#000 0 14px,transparent 14px 44px);mask:repeating-linear-gradient(0deg,#000 0 14px,transparent 14px 44px);animation:rain .7s linear infinite}
+@keyframes rain{to{background-position:-9px 0;-webkit-mask-position:0 58px;mask-position:0 58px}}
+
+/* the arrival board stands in the street as a bus stop sign */
+.sign{display:flex;flex-direction:column;align-items:center;padding-top:clamp(20px,4vh,44px)}
+.sign::after{content:"";flex:1;width:14px;background:#7F93A6;border-radius:0 0 7px 7px;margin-bottom:16px;min-height:40px}
+.sign-top{position:relative;z-index:1;margin-bottom:-14px;padding:8px 22px 20px;border-radius:20px 20px 0 0;background:#1766C9;color:#fff;font-weight:800;font-size:17px}
+.board{--lit:#FFC24A;--hot:#FF8A78;position:relative;z-index:2;width:100%;background:#16222E;color:#DCE6EE;border:6px solid #F6FBFE;border-radius:24px;padding:4px 18px 8px;box-shadow:var(--shadow)}
+.board-head{display:flex;justify-content:space-between;gap:12px;padding:10px 0 8px;font-size:14px;color:#A9BCCB}
+.board-head b{font-family:var(--led);font-weight:400;font-size:17px;color:var(--lit)}
+.board-row{display:grid;grid-template-columns:minmax(0,1fr) auto 1.6em;gap:10px;align-items:baseline;padding:8px 0;border-top:2px solid #243544;text-decoration:none;color:inherit}
+.board-row .k{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.board-row b{font-family:var(--led);font-weight:400;font-size:32px;line-height:1.1;color:var(--lit);font-variant-numeric:tabular-nums}
+.board-row b.hot{color:var(--hot)}
+.board-row .u{font-size:14px;color:#A9BCCB}
+a.board-row:hover .k{color:#fff;text-decoration:underline}
+a.board-row:focus-visible{outline:3px solid var(--lit);outline-offset:2px}
+
+/* page tiles: different sizes, one colour per subject, each with its own drawing and a live number */
+.tiles{list-style:none;margin:0;padding:0;display:grid;gap:16px;grid-template-columns:repeat(12,minmax(0,1fr))}
+.tiles li{display:flex}
+.tile{position:relative;overflow:hidden;flex:1;display:flex;flex-direction:column;min-height:236px;padding:22px 24px;border-radius:28px;background:var(--t,var(--card));color:var(--ti,var(--ink));text-decoration:none;box-shadow:0 5px 0 color-mix(in srgb,var(--t,var(--line)) 78%,#17324D);transition:transform .14s ease-out,box-shadow .14s ease-out}
+.tile:hover{transform:translateY(-3px);box-shadow:0 8px 0 color-mix(in srgb,var(--t,var(--line)) 78%,#17324D)}
+.tile:active{transform:translateY(3px);box-shadow:0 2px 0 color-mix(in srgb,var(--t,var(--line)) 78%,#17324D)}
+.tile h2{font-size:24px;font-weight:800}
+.tile p{margin:4px 0 0;font-size:15px;max-width:15em}
+.tile .v{margin-top:8px;font-weight:800;font-size:15px}
+.tile .v:empty{display:none}
+.tile .art{margin-top:auto;align-self:flex-end;width:min(100%,230px)}
+.tile .art svg{display:block;width:100%;height:auto;overflow:visible}
+.t-map{grid-column:span 7;grid-row:span 2}.t-plan{grid-column:span 5}.t-bike{grid-column:span 5}.t-stop{grid-column:span 7}.t-jam{grid-column:span 5}
+.t-map .tile{min-height:488px;padding:28px 30px}
+.t-map h2{font-size:clamp(28px,3.4vw,38px)}
+.t-map canvas{position:absolute;inset:0;width:100%;height:100%}
+.t-map .tile > :not(canvas){position:relative}
+.t-map .key{margin-top:auto;align-self:flex-start;padding:8px 14px;border-radius:16px;background:var(--t-map);display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px}
+.t-map .key span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:var(--c)}
+/* 我的通勤: only shown when the reader has saved trips or routes (plan.html / routes.html) */
+.commute{padding-block:clamp(20px,3vw,32px) 0}
+#commute:not([hidden]) + .hero{padding-top:clamp(24px,4vw,48px)}
+.commute .section-h{margin-bottom:14px;align-items:baseline;justify-content:flex-start}
+.commute .section-h h2{font-size:clamp(20px,2.4vw,24px)}
+.commute .manage{font-size:14px;color:var(--ink-2)}
+.commute .manage:hover{color:var(--ink)}
+.trips{list-style:none;margin:0;padding:0;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr))}
+.trips a.card{gap:4px;min-height:118px;padding:16px 18px;justify-content:center}
+.trip-od{font-size:14px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trip-rec{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:600;line-height:1.4}
+.trip-rec::before{content:"";width:8px;height:8px;border-radius:2px;background:var(--c,var(--ink-2));flex:none}
+.trip-sub{font-size:14px;color:var(--ink-2);display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.trip-sub .s{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.trip-rain{font-size:14px;color:var(--warn-ink)}
+.trips .wait .trip-rec{color:var(--ink-2);font-weight:500}
+.fav-routes{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.fav-routes a{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--card);text-decoration:none;font-size:14px;white-space:nowrap}
+.fav-routes a b{font-weight:600}
+.fav-routes a span{color:var(--ink-2)}
+.fav-routes a:hover{border-color:var(--ink-2)}
+@media (pointer:coarse){ .fav-routes a{min-height:44px} }
+
+
+@media (max-width:900px){
+  .t-map,.t-plan,.t-bike,.t-stop,.t-jam{grid-column:span 6}
+  .t-map{grid-column:1/-1}.t-map .tile{min-height:400px}
+  .hero .wrap{grid-template-columns:minmax(0,1fr) 300px;gap:20px}
+}
+@media (max-width:720px){
+  .hero{display:flex;flex-direction:column;min-height:0;overflow:visible;background:none}
+  .hero .wrap{display:contents}
+  .say{order:1;padding:8px 20px 0;position:relative;z-index:3}
+  .hero h1{font-size:34px}
+  .hero .lede{font-size:16px;margin:10px 0 18px}
+  .live-note{display:none}
+  .scene{order:2;position:relative;height:390px;overflow:hidden;margin-top:-34px;background:var(--s-sky)}
+  .sun{left:auto;right:28px;top:16px;width:56px;height:56px}
+  .cloud{display:none}
+  .sign{order:3;padding:20px 20px 0}.sign::after,.sign-top{display:none}
+  .cab{width:128px}.lane.far .cab{width:108px}
+  .bubble{bottom:164px}
+  .dock{left:16px;right:16px;gap:16px}.dock .tagline{min-width:0}
+  .tiles{gap:14px}
+  .t-map,.t-plan,.t-bike,.t-stop,.t-jam{grid-column:1/-1}
+  .tile{min-height:0;padding:20px 22px;flex-direction:row;flex-wrap:wrap;align-items:center}
+  .tile .txt{flex:1;min-width:0}
+  .tile .art{width:112px;margin:0}
+  .tile h2{font-size:21px}
+  .t-map .tile{min-height:340px;flex-direction:column;align-items:flex-start;flex-wrap:nowrap}
+  .t-map .txt{flex:none}
+}
+</style>
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="index.html"><svg aria-hidden="true" viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#FFC530"/><rect x="7" y="7" width="26" height="25" rx="8" fill="#1766C9"/><rect x="10.500" y="10.500" width="19" height="9" rx="4" fill="#E9F6FF"/><circle cx="14" cy="24" r="1.800" fill="#fff"/><circle cx="26" cy="24" r="1.800" fill="#fff"/><path d="M17.500 25q2.500 2.800 5 0" fill="none" stroke="#fff" stroke-width="1.800" stroke-linecap="round"/><rect x="10" y="31" width="5" height="4" rx="1.500" fill="#17324D"/><rect x="25" y="31" width="5" height="4" rx="1.500" fill="#17324D"/></svg>台北交通脈搏</a>
+    <div class="head-end">
+      <nav class="nav" id="nav" aria-label="主要頁面">
+      <a href="index.html" aria-current="page">首頁</a><a href="map.html">即時地圖</a><a href="plan.html">規劃路程</a><a href="youbike.html">YouBike</a><a href="routes.html">公車</a><a href="about.html">關於</a>
+    </nav>
+      <button class="theme-btn" type="button" data-theme-toggle aria-label="切換淺色或深色模式"></button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="section commute" id="commute" hidden aria-labelledby="commuteH">
+    <div class="wrap">
+      <div class="section-h"><h2 id="commuteH">我的通勤</h2><a class="manage" href="plan.html">管理</a></div>
+      <ul class="trips" id="trips" aria-live="polite"></ul>
+      <div class="fav-routes" id="favRoutes" hidden></div>
+    </div>
+  </section>
+
+  <section class="hero" id="hero">
+    <div class="sun"></div><div class="cloud a"></div><div class="cloud b"></div><div class="cloud c"></div>
+    <div class="wrap">
+      <div class="say">
+        <h1 id="h1">台北的公車和 YouBike，現在都在哪裡</h1>
+        <p class="lede">下面開過去的每一台都是此刻在路上的真公車。開得越慢，過得越慢，臉也越臭。點一台看它是誰。</p>
+        <div class="btn-row"><a class="btn" href="map.html">打開即時地圖</a><a class="btn ghost" href="plan.html">規劃路程</a></div>
+      </div>
+      <div class="sign">
+        <div class="sign-top">台北市即時看板</div>
+        <div class="board" aria-label="台北市即時看板">
+          <div class="board-head"><span id="sTime">讀取即時資料中</span><b id="bClock">--:--</b></div>
+          <div class="board-row"><span class="k">公車行駛中</span><b id="sBus">—</b><span class="u">輛</span></div>
+          <a class="board-row" href="jams.html"><span class="k">時速不到 5 公里</span><b id="sStop" class="hot">—</b><span class="u">輛</span></a>
+          <a class="board-row" href="youbike.html"><span class="k">YouBike 可借</span><b id="sBike">—</b><span class="u">輛</span></a>
+          <div class="board-row"><span class="k">YouBike 沒車</span><b id="sEmpty">—</b><span class="u">站</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="scene" id="scene">
+      <div id="streetBg"></div>
+      <div class="lane far" id="far"></div>
+      <div class="lane near" id="near"></div>
+      <a class="dock" id="dock" href="youbike.html" hidden></a>
+      <div class="bubble" id="bubble" role="status" hidden></div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <ul class="tiles">
+        <li class="t-map"><a class="tile" style="--t:var(--t-map)" href="map.html"><canvas id="mini" aria-hidden="true"></canvas>
+          <div class="txt"><h2>即時 3D 地圖</h2><p>這些點就是現在的台北</p></div>
+          <div class="key"><span style="--c:var(--bike)">YouBike 站</span><span style="--c:#2F86E6">順的公車</span><span style="--c:#F2A91E">慢的</span><span style="--c:#E5564A">塞住的</span></div></a></li>
+        <li class="t-plan"><a class="tile" style="--t:var(--t-plan);--ti:#17324D;--tire:#22364C;--ground:rgb(23 50 77 / .16)" href="plan.html"><div class="txt"><h2>規劃路程</h2><p>搭公車快，還是騎車快</p><div class="v" id="iPlan"></div></div><div class="art" id="aPlan"></div></a></li>
+        <li class="t-bike"><a class="tile" style="--t:var(--t-bike);--ti:#17324D;--tire:#22364C;--ground:rgb(23 50 77 / .16)" href="youbike.html"><div class="txt"><h2>YouBike 站點</h2><p>找最近還有車的站</p><div class="v" id="iBike"></div></div><div class="art" id="aBike"></div></a></li>
+        <li class="t-stop"><a class="tile" href="stops.html"><div class="txt"><h2>公車站牌與路線</h2><p>這一站的車還要等幾分鐘</p></div><div class="art" id="aStop"></div></a></li>
+        <li class="t-jam"><a class="tile" style="--t:var(--t-jam);--ti:#17324D;--tire:#22364C;--ground:rgb(23 50 77 / .16)" href="jams.html"><div class="txt"><h2>塞車熱點</h2><p>公車開不動的地方</p><div class="v" id="iJam"></div></div><div class="art" id="aJam"></div></a></li>
+      </ul>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-foot">
+  <div class="wrap"><span>台北交通脈搏 · 資料來源：臺北市政府開放資料、臺北市公車動態資訊中心、OpenStreetMap</span><span>每次開啟頁面都會抓最新資料</span><a href="about.html">關於這個網站</a></div>
+</footer>
+
+<script src="assets/art.js"></script>
+<script src="assets/site.js"></script>
+<script src="assets/planner.js"></script>
+<script>
+// 我的通勤：有收藏才顯示，沒有收藏就不抓任何規劃資料
+(() => {
+  const trips = TPPlan.favTrips().filter(f => f && f.from && f.to).slice(0, 4);
+  const ids = TPPlan.favRoutes();
+  if (!trips.length && !ids.length) return;
+  const $ = id => document.getElementById(id), esc = TP.esc, { mins, clock } = TPPlan;
+  $('commute').hidden = false;
+  const href = f => `plan.html?from=${encodeURIComponent(f.from)}&to=${encodeURIComponent(f.to)}`;
+  const od = f => `<span class="trip-od">${esc(f.from)} → ${esc(f.to)}</span>`;
+  const shell = (f, body, cls = '') => `<li><a class="card ${cls}" href="${href(f)}">${od(f)}${body}</a></li>`;
+  $('trips').innerHTML = trips.map(f => shell(f, '<span class="trip-rec">計算中…</span><span class="trip-sub">&nbsp;</span>', 'wait')).join('');
+  if (ids.length) { $('favRoutes').hidden = false; $('favRoutes').innerHTML = '<span class="loading" style="font-size:14px">讀取路線中…</span>'; }
+
+  function tripHTML(f, p){
+    const { bestBus: bus, bike, pick, rain } = p;
+    if (!pick) return shell(f, `<span class="trip-rec">附近沒有直達的公車，也沒有可借、可還的 YouBike 站</span><span class="trip-sub">目前只算直達，不算轉乘</span>`, 'wait');
+    let rec, sub, c;
+    if (pick.kind === 'bus') {
+      c = 'var(--bus)';
+      const live = pick.eta != null && pick.eta >= 0 && !pick.note;
+      rec = `搭 ${esc(pick.r.name)} · ${live ? `下一班 ${TP.etaText(pick.eta)}` : `等約 ${mins(pick.wait)}`} · ${clock(pick.total)} 到`;
+      const toward = pick.dir ? pick.r.dep : pick.r.dest;
+      sub = `<span class="s">在 ${esc(pick.o.name)} 上車，往 ${esc(toward)}，全程約 ${mins(pick.total)}${live ? '' : '（等車時間依班距估計）'}</span>`;
+    } else if (pick.kind === 'bike') {
+      c = 'var(--bike)';
+      const gain = bus ? Math.round(bus.total - bike.total) : 0;
+      rec = `騎 YouBike ${gain > 0 ? `快 ${gain} 分` : `約 ${mins(bike.total)}`} · ${clock(bike.total)} 到`;
+      sub = `<span class="pill ${TP.bikeState(bike.a)[0]}">借車站 ${bike.a.rent} 輛</span><span class="pill ${bike.b.ret ? 'ok' : 'empty'}">還車站 ${bike.b.ret} 空位</span><span class="s">${esc(bike.a.name)} 借車</span>`;
+    } else {
+      c = 'var(--ink-2)';
+      rec = `走路約 ${mins(pick.total)} · ${clock(pick.total)} 到`;
+      sub = `<span class="s">附近沒有直達公車${bike ? '' : '，也沒有可借、可還的 YouBike 站'}</span>`;
+    }
+    let wet = '';
+    if (rain && rain.wet) {
+      const gain = p.bikeFaster && bus ? Math.round(bus.total - bike.total) : 0;
+      wet = pick.kind === 'bus' ? `${rain.text}，建議搭公車${gain > 0 ? `（騎車會快約 ${gain} 分）` : ''}`
+        : pick.kind === 'bike' ? `${rain.text}，這段沒有直達公車，騎車記得穿雨衣` : `${rain.text}，記得帶傘`;
+      wet = `<span class="trip-rain">${esc(wet)}</span>`;
+    }
+    return `<li><a class="card" href="${href(f)}" style="--c:${c}">${od(f)}<span class="trip-rec">${rec}</span><span class="trip-sub">${sub}</span>${wet}</a></li>`;
+  }
+
+  async function draw(){
+    const html = await Promise.all(trips.map(async f => {
+      const A = TPPlan.resolve(f.from), B = TPPlan.resolve(f.to);
+      if (!A || !B) return shell(f, `<span class="trip-rec">找不到「${esc(!A ? f.from : f.to)}」這個站名</span><span class="trip-sub">站名可能改過，到規劃頁重新選一次</span>`, 'wait');
+      try { return tripHTML(f, await TPPlan.plan(A, B)); }
+      catch (e) { return shell(f, `<span class="trip-rec">這段現在算不出來</span><span class="trip-sub">${esc(e.message)}</span>`, 'wait'); }
+    }));
+    $('trips').innerHTML = html.join('');
+    const rs = ids.map(id => [id, TPPlan.route(id)]).filter(([, r]) => r);
+    $('favRoutes').hidden = !rs.length;
+    $('favRoutes').innerHTML = rs.map(([id, r]) => { const n = TPPlan.running(id);
+      return `<a href="routes.html#${id}"><b>${esc(r.name)}</b><span>· ${n ? `${n} 輛在跑` : '現在沒車在跑'}</span></a>`; }).join('');
+  }
+
+  let busy = false;
+  TPPlan.load().then(draw).then(() => setInterval(async () => {
+    if (busy || document.hidden) return;
+    busy = true;
+    try { await TPPlan.refresh(); await draw(); } catch (_) { /* 下一輪再試 */ } finally { busy = false; }
+  }, 30000)).catch(e => {
+    $('trips').innerHTML = trips.map(f => shell(f, `<span class="trip-rec">即時資料讀取失敗</span><span class="trip-sub">${esc(e.message)}，請稍後重新整理</span>`, 'wait')).join('');
+    $('favRoutes').hidden = true;
+  });
+})();
+</script>
+<script src="assets/home.js"></script>
+</body>
+</html>

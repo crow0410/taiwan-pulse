@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#EAF4FB">
+<script src="assets/theme.js"></script>
+<title>規劃路程｜台北交通脈搏</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400;500;700;800&family=DotGothic16&display=swap">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+<style>
+/* desktop: the form stays on the left while results scroll on the right; phone: form on top */
+.plan{display:grid;grid-template-columns:minmax(280px,360px) minmax(0,1fr);gap:clamp(16px,3vw,32px);align-items:start}
+.side{position:sticky;top:84px;display:flex;flex-direction:column;gap:16px}
+.trip{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:10px;align-items:center}
+.trip .fields{display:flex;flex-direction:column;gap:10px}
+.where{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.icon-btn{width:44px;height:46px;display:grid;place-items:center;border-radius:16px;border:2px solid var(--line);background:var(--card);color:var(--ink-2);cursor:pointer}
+.icon-btn:hover{color:var(--ink);background:var(--card2)}
+.icon-btn svg{width:20px;height:20px}
+.swap{height:44px;border-radius:50%}
+.go-row{display:flex;gap:10px}
+.go-row .btn{flex:1}
+.fav-btn[aria-pressed="true"]{color:var(--warn-ink);border-color:var(--warn-ink)}
+.fav-btn[aria-pressed="true"] svg path{fill:currentColor}
+.favs h2{font-size:15px;font-weight:600;margin:0 0 8px}
+.fav-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.fav-list li{display:grid;grid-template-columns:minmax(0,1fr) 36px;align-items:center;border:2px solid var(--line);border-radius:16px;background:var(--card)}
+.fav-list button{all:unset;box-sizing:border-box;cursor:pointer;padding:10px 12px;min-width:0;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fav-list button:focus-visible{outline:2px solid var(--bus);outline-offset:-2px;border-radius:16px}
+.fav-list .rm{padding:0;width:36px;height:40px;display:grid;place-items:center;color:var(--ink-2);font-size:20px}
+.fav-list .rm:hover{color:var(--red-ink)}
+.fav-empty{font-size:14px;color:var(--ink-2);margin:0}
+
+.verdict{border-color:var(--c,var(--bus));background:color-mix(in srgb,var(--c,var(--bus)) 12%,var(--card));display:flex;flex-direction:column;gap:6px}
+.verdict h2{font-size:clamp(20px,2.6vw,26px)}
+.verdict p{margin:0;color:var(--ink-2);font-size:15px}
+.verdict .counts{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.rain{display:flex;gap:8px;align-items:flex-start;margin:6px 0 0;font-size:14px;color:var(--ink-2)}
+.rain svg{width:20px;height:20px;flex:none;color:var(--bus)}
+.rain.wet{color:var(--ink);font-weight:500}
+.options{list-style:none;margin:16px 0 0;padding:0;display:flex;flex-direction:column;gap:12px}
+.opt{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:14px;align-items:start;padding:16px 18px}
+.opt .mode{width:44px;height:44px;border-radius:16px;display:grid;place-items:center;background:var(--card2)}
+.opt .mode svg{width:24px;height:24px}
+.opt h3{font-size:17px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.opt h3 a{color:var(--bus);text-decoration:none}
+.opt h3 a:hover{text-decoration:underline}
+.opt h3 small{font-size:14px;font-weight:400;color:var(--ink-2)}
+.legs{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:4px 6px;font-size:14px;color:var(--ink-2)}
+.legs li{display:flex;align-items:center;gap:6px}
+.legs li + li::before{content:"›";color:var(--line)}
+.legs a{color:inherit}
+.opt .note{margin:6px 0 0;font-size:13px;color:var(--warn-ink)}
+.opt .time{text-align:right;white-space:nowrap}
+.opt .time b{display:block;font:600 24px/1.1 var(--mono)}
+.opt .time span{font-size:13px;color:var(--ink-2)}
+.opt.best{border-color:var(--bus);box-shadow:inset 0 0 0 1px var(--bus)}
+.empty-state{color:var(--ink-2);padding:40px 0;text-align:center}
+.status{font-size:13px;color:var(--ink-2);margin:0}
+
+@media (max-width:900px){
+  .plan{grid-template-columns:minmax(0,1fr)}
+  .side{position:static}
+}
+@media (max-width:720px){
+  .opt{grid-template-columns:40px minmax(0,1fr);padding:14px}
+  .opt .mode{width:40px;height:40px}
+  .opt .time{grid-column:2;text-align:left;display:flex;align-items:baseline;gap:8px}
+  .opt .time b{display:inline;font-size:20px}
+}
+</style>
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="index.html"><svg aria-hidden="true" viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#FFC530"/><rect x="7" y="7" width="26" height="25" rx="8" fill="#1766C9"/><rect x="10.500" y="10.500" width="19" height="9" rx="4" fill="#E9F6FF"/><circle cx="14" cy="24" r="1.800" fill="#fff"/><circle cx="26" cy="24" r="1.800" fill="#fff"/><path d="M17.500 25q2.500 2.800 5 0" fill="none" stroke="#fff" stroke-width="1.800" stroke-linecap="round"/><rect x="10" y="31" width="5" height="4" rx="1.500" fill="#17324D"/><rect x="25" y="31" width="5" height="4" rx="1.500" fill="#17324D"/></svg>台北交通脈搏</a>
+    <div class="head-end">
+      <nav class="nav" id="nav" aria-label="主要頁面">
+      <a href="index.html">首頁</a><a href="map.html">即時地圖</a><a href="plan.html" aria-current="page">規劃路程</a><a href="youbike.html">YouBike</a><a href="routes.html">公車</a><a href="about.html">關於</a>
+    </nav>
+      <button class="theme-btn" type="button" data-theme-toggle aria-label="切換淺色或深色模式"></button>
+    </div>
+  </div>
+</header>
+
+<main class="section">
+  <div class="wrap">
+    <div class="section-h">
+      <div>
+        <p class="eyebrow">用現在的到站時間和 YouBike 車數算</p>
+        <h1 class="page-title">規劃路程</h1>
+        <p class="lede">比較直達的公車和 YouBike，告訴你哪個快、幾點會到。</p>
+      </div>
+    </div>
+
+    <div class="plan">
+      <div class="side">
+        <form class="card trip" id="form" autocomplete="off">
+          <div class="fields">
+            <div class="field"><label for="from">出發</label>
+              <div class="where"><input class="input" id="from" list="names" placeholder="站名，例如 公館" enterkeyhint="next">
+                <button class="icon-btn" type="button" id="locate" aria-label="用我現在的位置當起點" title="用我現在的位置"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div></div>
+            <div class="field"><label for="to">抵達</label><input class="input" id="to" list="names" placeholder="站名，例如 臺北車站" enterkeyhint="go"></div>
+          </div>
+          <button class="icon-btn swap" type="button" id="swap" aria-label="起點和終點對調" title="對調"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v15M8 4L4.5 7.5M8 4l3.5 3.5M16 20V5M16 20l-3.5-3.5M16 20l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="go-row" style="grid-column:1/-1">
+            <button class="btn" type="submit">規劃</button>
+            <button class="icon-btn fav-btn" type="button" id="favBtn" aria-pressed="false" aria-label="收藏這段路程" title="收藏這段路程" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.8l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
+          </div>
+          <datalist id="names"></datalist>
+        </form>
+        <section class="favs" aria-labelledby="favH">
+          <h2 id="favH">收藏的路程</h2>
+          <ul class="fav-list" id="favList"></ul>
+        </section>
+        <p class="status" id="status">讀取公車和 YouBike 資料中，第一次大約需要幾秒…</p>
+      </div>
+
+      <div id="results">
+        <div data-nap="go">輸入起點和終點，按「規劃」<br>也可以按定位鈕，從你現在的位置出發</div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap"><span>公車時間是估計值：下一班用即時到站時間，車上時間用這條路線現在的平均車速推算。下雨判斷用 Open-Meteo 接下來 30 分鐘的預報。</span><span><a href="about.html">關於這個網站</a></span></div>
+</footer>
+
+<script src="assets/art.js"></script>
+<script src="assets/site.js"></script>
+<script src="assets/planner.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const { mins, clock } = TPPlan;
+  let from = null, to = null, busy = 0;
+  const ICON = {
+    bus: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="15" rx="3" fill="none" style="stroke:var(--bus)" stroke-width="1.8"/><path d="M5 11h14M8 21v-3M16 21v-3" style="stroke:var(--bus)" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    bike: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="16" r="3.5" fill="none" style="stroke:var(--bike)" stroke-width="1.8"/><circle cx="18" cy="16" r="3.5" fill="none" style="stroke:var(--bike)" stroke-width="1.8"/><path d="M6 16l4-7h5l3 7M10 9l2 7" fill="none" style="stroke:var(--bike)" stroke-width="1.8" stroke-linejoin="round"/></svg>',
+    walk: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="4.5" r="1.8" fill="none" style="stroke:var(--ink-2)" stroke-width="1.8"/><path d="M10 21l2-6-3-3 1-4 3 2 3 1M12 15l3 6" fill="none" style="stroke:var(--ink-2)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    rain: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 15a4 4 0 0 1-.6-8A5.5 5.5 0 0 1 17 8a3.5 3.5 0 0 1 .5 7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 18l-1 2.5M13 18l-1 2.5M17 18l-1 2.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'
+  };
+
+  async function plan(){
+    if (!from || !to) return;
+    const run = ++busy;
+    const P = await TPPlan.plan(from, to);
+    if (run !== busy) return;              // 使用者已經換了起終點，丟掉舊結果
+    const { bus, bike, all, bestBus, bikeFaster, bikeWins, pick, rain } = P;
+    history.replaceState(null, '', `?from=${encodeURIComponent(from.here ? '目前位置' : from.name)}&to=${encodeURIComponent(to.name)}`);
+    $('favBtn').disabled = !!from.here;
+    $('favBtn').setAttribute('aria-pressed', isFav());
+
+    const wet = rain && rain.wet;
+    const rainBar = rain && rain.text ? `<p class="rain ${wet ? 'wet' : ''}">${ICON.rain}<span>${TP.esc(rain.text)}${wet && bike ? (bestBus ? '，這次推薦搭公車。' : '，只有騎車能到，記得帶雨衣。') : '。'}</span></p>` : '';
+    let verdict = '';
+    if (bikeWins) {
+      const gain = bestBus ? Math.round(bestBus.total - bike.total) : null;
+      const few = bike.a.rent <= 2 ? `<p>${TP.esc(bike.a.name)} 只剩 ${bike.a.rent} 輛，可能出發前就被借走，可以先看附近的站。</p>` : '';
+      verdict = `<div class="card verdict" style="--c:var(--bike)">
+        <h2>騎 YouBike 比較快${gain ? `，快約 ${gain} 分鐘` : ''}</h2>
+        <p>從 ${TP.esc(bike.a.name)} 借車，騎約 ${bike.km.toFixed(1)} 公里到 ${TP.esc(bike.b.name)} 還車，全程約 ${mins(bike.total)}，${clock(bike.total)} 左右到。</p>
+        <div class="counts"><span class="pill ${TP.bikeState(bike.a)[0]}">借車站 ${bike.a.rent} 輛可借</span><span class="pill ${bike.b.ret ? 'ok' : 'empty'}">還車站 ${bike.b.ret} 個空位</span></div>${few}${rainBar}</div>`;
+    } else if (bestBus) {
+      const why = wet && bikeFaster
+        ? `騎 YouBike 本來快約 ${Math.round(bestBus.total - bike.total)} 分（${TP.esc(bike.a.name)} 有 ${bike.a.rent} 輛），但${rain.now ? '正在下雨' : '快下雨了'}。`
+        : bike ? `騎 YouBike 約 ${mins(bike.total)}，${TP.esc(bike.a.name)} 現在有 ${bike.a.rent} 輛可借。` : '';
+      verdict = `<div class="card verdict" style="--c:var(--bus)">
+        <h2>搭 ${TP.esc(bestBus.r.name)} ${wet && bikeFaster ? '比較不會淋雨' : '最快'}，約 ${mins(bestBus.total)}</h2>
+        <p>${bestBus.eta >= 0 && !bestBus.note ? `下一班 ${TP.etaText(bestBus.eta)}，` : ''}${clock(bestBus.total)} 左右到。${why}</p>${rainBar}</div>`;
+    } else if (rainBar) {
+      verdict = `<div class="card verdict" style="--c:var(--warn)">${rainBar}</div>`;
+    }
+    if (!all.length) {
+      $('results').innerHTML = TPArt.nap(`${TP.esc(from.name)} 到 ${TP.esc(to.name)} 找不到直達的公車，附近也沒有可借、可還的 YouBike 站。目前只算直達，不算轉乘。`, 'stop');
+      return;
+    }
+    // 下雨時公車排在騎車、走路前面，和上面的推薦一致
+    const dry = o => o.kind === 'bus' ? 0 : 1;
+    const list = wet && bestBus ? all.slice().sort((a, b) => dry(a) - dry(b) || a.total - b.total) : all;
+    $('results').innerHTML = verdict + `<ol class="options">${list.map(o => card(o, o === pick, wet)).join('')}</ol>` +
+      (bus.length ? '' : '<p class="status" style="margin-top:12px">附近沒有直達的公車；目前只算直達，不算轉乘。</p>');
+  }
+
+  function card(o, best, wet){
+    const time = `<div class="time"><b>${Math.round(o.total)}<small style="font-size:14px"> 分</small></b><span>${clock(o.total)} 到</span></div>`;
+    if (o.kind === 'bus') {
+      const toward = o.dir ? o.r.dep : o.r.dest;
+      return `<li class="card opt ${best ? 'best' : ''}"><span class="mode">${ICON.bus}</span><div>
+        <h3><a href="routes.html#${o.route}">${TP.esc(o.r.name)}</a><small>往 ${TP.esc(toward)} · ${o.stops} 站</small>
+          ${o.eta != null && o.eta >= 0 && !o.note ? `<span class="eta ${TP.etaClass(o.eta)}">${TP.etaText(o.eta)}</span>` : ''}</h3>
+        <ul class="legs"><li>走 ${mins(o.walk1)} 到 <a href="stops.html#${encodeURIComponent(o.o.name)}">${TP.esc(o.o.name)}</a></li><li>等 ${mins(o.wait)}</li><li>坐 ${mins(o.ride)}</li><li>在 ${TP.esc(o.d.name)} 下車，走 ${mins(o.walk2)}</li></ul>
+        ${o.note ? `<p class="note">${TP.esc(o.note)}</p>` : ''}</div>${time}</li>`;
+    }
+    if (o.kind === 'bike') {
+      return `<li class="card opt ${best ? 'best' : ''}"><span class="mode">${ICON.bike}</span><div>
+        <h3>YouBike<small>騎 ${o.km.toFixed(1)} 公里</small></h3>
+        <ul class="legs"><li>走 ${mins(o.walk1)} 到 ${TP.esc(o.a.name)}（${o.a.rent} 輛可借）</li><li>騎 ${mins(o.ride)}</li><li>${TP.esc(o.b.name)} 還車（${o.b.ret} 個空位），走 ${mins(o.walk2)}</li></ul>
+        ${wet ? '<p class="note">會淋到雨</p>' : ''}</div>${time}</li>`;
+    }
+    return `<li class="card opt ${best ? 'best' : ''}"><span class="mode">${ICON.walk}</span><div>
+      <h3>走路<small>約 ${o.km.toFixed(1)} 公里</small></h3><ul class="legs"><li>不用等車</li></ul>${wet ? '<p class="note">會淋到雨，記得帶傘</p>' : ''}</div>${time}</li>`;
+  }
+
+  /* ---------- 收藏（只存在這個瀏覽器） ---------- */
+  const FKEY = 'tp-fav-trips';
+  const favs = TPPlan.favTrips;
+  const saveFavs = list => { try { localStorage.setItem(FKEY, JSON.stringify(list)); } catch (_) {} drawFavs(); };
+  const isFav = () => !!(from && to && !from.here && favs().some(f => f.from === from.name && f.to === to.name));
+  function drawFavs(){
+    const list = favs();
+    $('favList').innerHTML = list.length ? list.map((f, i) => `<li><button type="button" data-i="${i}">${TP.esc(f.from)} → ${TP.esc(f.to)}</button><button type="button" class="rm" data-rm="${i}" aria-label="移除 ${TP.esc(f.from)} 到 ${TP.esc(f.to)}">×</button></li>`).join('')
+      : '<li style="border:0;background:none"><p class="fav-empty">規劃完按星號，這段路程會留在這裡，也會出現在首頁最上面。</p></li>';
+  }
+  $('favBtn').addEventListener('click', () => {
+    if (!from || !to || from.here) return;
+    const list = favs(), i = list.findIndex(f => f.from === from.name && f.to === to.name);
+    if (i >= 0) list.splice(i, 1); else list.unshift({ from: from.name, to: to.name });
+    saveFavs(list.slice(0, 12));
+    $('favBtn').setAttribute('aria-pressed', isFav());
+  });
+  $('favList').addEventListener('click', e => {
+    const rm = e.target.closest('[data-rm]');
+    if (rm) { const list = favs(); list.splice(+rm.dataset.rm, 1); saveFavs(list); $('favBtn').setAttribute('aria-pressed', isFav()); return; }
+    const b = e.target.closest('[data-i]'); if (!b) return;
+    const f = favs()[+b.dataset.i];
+    $('from').value = f.from; $('to').value = f.to; submit();
+  });
+
+  /* ---------- 表單 ---------- */
+  function submit(){
+    const A = $('from').value.trim() === '目前位置' && from && from.here ? from : TPPlan.resolve($('from').value);
+    const B = TPPlan.resolve($('to').value);
+    if (!A || !B) { $('results').innerHTML = `<p class="empty-state">找不到「${TP.esc(!A ? $('from').value : $('to').value)}」這個站名，換個寫法試試，例如「台北車站」改成「臺北車站」。</p>`; return; }
+    from = A; to = B;
+    if (!A.here) $('from').value = A.name;
+    $('to').value = B.name;
+    plan();
+    if (innerWidth <= 900) $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  $('form').addEventListener('submit', e => { e.preventDefault(); submit(); });
+  $('swap').addEventListener('click', () => {
+    if (from && from.here) { $('status').textContent = '目前位置只能當起點。'; return; }
+    [$('from').value, $('to').value] = [$('to').value, $('from').value];
+    if (from && to) submit();
+  });
+  $('locate').addEventListener('click', () => {
+    if (!navigator.geolocation) { $('status').textContent = '這個瀏覽器不支援定位。'; return; }
+    $('status').textContent = '定位中…';
+    navigator.geolocation.getCurrentPosition(p => {
+      from = { name: '目前位置', here: true, lng: p.coords.longitude, lat: p.coords.latitude };
+      $('from').value = '目前位置'; $('status').textContent = '已用你現在的位置當起點。';
+      if ($('to').value.trim()) submit();
+    }, () => { $('status').textContent = '沒辦法取得位置，請確認已允許定位，或直接輸入站名。'; }, { enableHighAccuracy: true, timeout: 10000 });
+  });
+
+  const stamp = () => { $('status').textContent = `到站時間 ${new Date().toTimeString().slice(0, 5)} 更新，每 30 秒重新計算。天氣來自 Open-Meteo。`; };
+  (async () => {
+    drawFavs();
+    try {
+      await TPPlan.load();
+      stamp();
+      $('names').innerHTML = TPPlan.names().map(n => `<option value="${TP.esc(n)}"></option>`).join('');
+      const q = new URLSearchParams(location.search);
+      if (q.get('from') && q.get('from') !== '目前位置') $('from').value = q.get('from');
+      if (q.get('to')) { $('to').value = q.get('to'); if ($('from').value) submit(); }
+      else if ($('from').value) $('to').focus();
+      setInterval(async () => { try { await TPPlan.refresh(); stamp(); plan(); } catch (_) {} }, 30000);
+    } catch (e) {
+      $('status').innerHTML = `<span class="err">讀取失敗（${TP.esc(e.message)}），請稍後重新整理。</span>`;
+    }
+  })();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#EAF4FB">
+<script src="assets/theme.js"></script>
+<title>塞車熱點｜台北交通脈搏</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400;500;700;800&family=DotGothic16&display=swap">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<link rel="stylesheet" href="assets/site.css">
+<style>
+.summary{--min:160px;margin-bottom:28px}
+.summary .stat-card b{font-size:clamp(24px,3vw,34px)}
+/* desktop: map left, ranking right. tablet: map on top, ranking below. phone: no map at all, ranking only */
+.jam-layout{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:24px;align-items:start}
+.map-box{position:sticky;top:84px;height:calc(100vh - 110px);min-height:460px;border-radius:var(--radius);overflow:hidden;border:2px solid var(--line);background:var(--bg2)}
+#map{position:absolute;inset:0}
+.legend{position:absolute;left:12px;bottom:12px;z-index:2;display:flex;gap:12px;flex-wrap:wrap;padding:8px 12px;border-radius:10px;background:var(--bar-bg);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);font-size:12px;color:var(--ink-2)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.rank{list-style:none;margin:0;padding:0;counter-reset:r}
+.rank li{counter-increment:r}
+.rank button{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:2px 12px;align-items:center;width:100%;padding:12px 14px;border-top:1px solid var(--line)}
+.rank li:first-child button{border-top:0}
+.rank button::before{content:counter(r);grid-row:1/3;font:700 18px var(--sans);color:var(--ink-2)}
+.rank button::before{width:32px;height:32px;display:grid;place-items:center;border-radius:50%;background:var(--card2);color:var(--ink);font-size:15px}
+.rank li:nth-child(-n+3) button::before{background:var(--red);color:var(--card)}
+.rank button:hover,.rank button[aria-current="true"]{background:var(--card2)}
+.rank button:focus-visible{outline:2px solid var(--bus);outline-offset:-2px}
+.rank .where{font-weight:700;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rank .why{grid-column:2;font-size:13px;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rank .spd{grid-row:1/3;grid-column:3;font:700 15px var(--sans);text-align:right}
+.rank .spd small{display:block;font:400 11px var(--sans);color:var(--ink-2)}
+.rank-card{padding:0;overflow:hidden}
+.rank-card h2{font-size:18px;padding:16px 16px 4px}
+.rank-card .sub{margin:0;padding:0 16px 10px;font-size:13px;color:var(--ink-2)}
+.go-map{display:none;color:var(--bus)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(16px,3vw,28px);margin-top:28px}
+.slow-routes{list-style:none;margin:8px 0 0;padding:0}
+.slow-routes li{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+.slow-routes li:first-child{border-top:0}
+.slow-routes a{font-weight:700;color:var(--bus);text-decoration:none}
+.slow-routes .to{color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.how{margin-top:28px;font-size:14px;color:var(--ink-2)}
+.how p{margin:6px 0 0}
+.meta-line{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 14px;font-size:13px;color:var(--ink-2)}
+
+@media (max-width:1100px){
+  .jam-layout{grid-template-columns:minmax(0,1fr)}
+  .map-box{position:relative;top:0;height:380px;min-height:0}
+}
+@media (max-width:820px){ .two{grid-template-columns:minmax(0,1fr)} }
+@media (max-width:720px){
+  .map-box{display:none}
+  .go-map{display:inline}
+  .rank .why{white-space:normal}
+  .rank-card{border-radius:var(--radius)}
+}
+</style>
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="index.html"><svg aria-hidden="true" viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#FFC530"/><rect x="7" y="7" width="26" height="25" rx="8" fill="#1766C9"/><rect x="10.500" y="10.500" width="19" height="9" rx="4" fill="#E9F6FF"/><circle cx="14" cy="24" r="1.800" fill="#fff"/><circle cx="26" cy="24" r="1.800" fill="#fff"/><path d="M17.500 25q2.500 2.800 5 0" fill="none" stroke="#fff" stroke-width="1.800" stroke-linecap="round"/><rect x="10" y="31" width="5" height="4" rx="1.500" fill="#17324D"/><rect x="25" y="31" width="5" height="4" rx="1.500" fill="#17324D"/></svg>台北交通脈搏</a>
+    <div class="head-end">
+      <nav class="nav" id="nav" aria-label="主要頁面">
+      <a href="index.html">首頁</a><a href="map.html">即時地圖</a><a href="plan.html">規劃路程</a><a href="youbike.html">YouBike</a><a href="routes.html" aria-current="true">公車</a><a href="about.html">關於</a>
+    </nav>
+      <button class="theme-btn" type="button" data-theme-toggle aria-label="切換淺色或深色模式"></button>
+    </div>
+  </div>
+</header>
+
+<main class="section">
+  <div class="wrap">
+    <div class="section-h">
+      <div>
+        <p class="eyebrow">公車速度每 30 秒更新</p>
+        <h1 class="page-title">塞車熱點</h1>
+        <p class="lede">一千多輛公車每 20 秒回報一次位置和時速。把「不在站牌、也不在總站，卻開得很慢」的公車聚在一起看，就知道哪裡正在塞。</p>
+      </div>
+    </div>
+
+    <div class="grid summary snap">
+      <div class="card stat-card" style="--c:var(--bus)"><b id="sRun">—</b><span>輛公車在路上</span></div>
+      <div class="card stat-card" style="--c:var(--warn)"><b id="sAvg">—</b><span>全市平均時速 km</span></div>
+      <div class="card stat-card" style="--c:var(--red)"><b id="sSlow">—</b><span>輛卡在路上（時速 &lt; 10）</span></div>
+      <div class="card stat-card" style="--c:var(--full)"><b id="sSpots">—</b><span>個慢速聚集點</span></div>
+    </div>
+    
+
+    <p class="meta-line"><span id="status">讀取公車資料中…</span><span id="updated"></span></p>
+
+    <div class="jam-layout">
+      <div class="map-box" id="mapBox">
+        <div id="map" role="img" aria-label="塞車熱點地圖"></div>
+        <div class="legend"><span><i style="background:#E0483F"></i>時速 &lt; 10</span><span><i style="background:#E8A33D"></i>10–20</span><span><i style="background:#2FB396"></i>&gt; 20</span></div>
+      </div>
+      <div class="card rank-card">
+        <h2>現在最塞的地方</h2>
+        <p class="sub">依卡住的公車數排序，點一下看位置</p>
+        <ol class="rank" id="rank"><li class="loading" style="padding:16px">讀取中…</li></ol>
+      </div>
+    </div>
+
+    <div class="two">
+      <div class="card">
+        <h3>各區公車平均時速</h3>
+        <p style="margin:4px 0 14px;font-size:13px;color:var(--ink-2)">由慢到快，只算台北市內</p>
+        <div class="bars" id="areaBars"><p class="loading">讀取中…</p></div>
+      </div>
+      <div class="card">
+        <h3>現在開最慢的路線</h3>
+        <p style="margin:4px 0 0;font-size:13px;color:var(--ink-2)">至少 3 輛車在路上，取平均時速</p>
+        <ol class="slow-routes" id="slowRoutes"><li class="loading">讀取中…</li></ol>
+      </div>
+    </div>
+
+    <div class="card how">
+      <h3 style="color:var(--ink)">怎麼算的</h3>
+      <p>1. 只看正在營運的公車，時速低於 10 km 算「慢」。</p>
+      <p>2. 離任何站牌 40 公尺內、或離路線起訖站 150 公尺內的車先排除，因為那是在上下客或休息，不是塞車。</p>
+      <p>3. 剩下的慢車按 250 公尺見方的格子分組，同一格至少 2 輛就算一個聚集點；地點名稱取最近的站牌和它所在的路。</p>
+      <p>4. 行政區用最近的 YouBike 站來判斷，所以只有台北市內的車會算進去。</p>
+    </div>
+  </div>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap"><span>資料來源：臺北市公車動態資訊中心、臺北市政府開放資料</span><span><a href="index.html">回首頁</a></span><a href="about.html">關於這個網站</a></div>
+</footer>
+
+<script src="assets/art.js"></script>
+<script src="assets/site.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const SLOW = 10, CELL = 250;
+  const wantMap = !matchMedia('(max-width:720px)').matches;   // phones skip the map entirely
+  const pathToRoute = new Map(), routes = new Map();
+  let signs = [], terminals = [], bikes = [], spots = [], map = null, sel = -1, lastRun = null;
+  // light / dark switch: rebuild the map with the matching basemap
+  TPTheme.onChange(async () => { if (!map) return; map.remove(); map = null; try { await initMap(); if (lastRun) drawMap(lastRun); } catch (_) {} });
+
+  const mPerLng = 111320 * Math.cos(25.05 * Math.PI / 180), mPerLat = 110540;
+  const dist = (a, b) => Math.hypot((a.lng - b.lng) * mPerLng, (a.lat - b.lat) * mPerLat);
+  // simple grid index so "nearest stop" stays fast with 5,000 stops × 1,300 buses
+  function index(points, size){
+    const g = new Map(), key = (x, y) => x + ',' + y;
+    for (const p of points) { const k = key(Math.floor(p.lng * mPerLng / size), Math.floor(p.lat * mPerLat / size)); (g.get(k) || g.set(k, []).get(k)).push(p); }
+    return (p, r) => {
+      const cx = Math.floor(p.lng * mPerLng / size), cy = Math.floor(p.lat * mPerLat / size), n = Math.ceil(r / size);
+      let best = null, bd = r;
+      for (let x = cx - n; x <= cx + n; x++) for (let y = cy - n; y <= cy + n; y++)
+        for (const q of g.get(key(x, y)) || []) { const d = dist(p, q); if (d < bd) { bd = d; best = q; } }
+      return best && { p: best, d: bd };
+    };
+  }
+  let nearSign, nearTerminal, nearBike;
+  const road = addr => (String(addr || '').match(/^(.+?(?:路|街|大道)(?:[一二三四五六七八九十\d]+段)?)/) || [])[1] || '';
+  const color = v => v < SLOW ? '#E0483F' : v < 20 ? '#E8A33D' : '#2FB396';
+
+  function analyse(raw){
+    const run = raw.filter(b => b.DutyStatus === '1' && b.RouteID !== '0').map(b => ({
+      route: pathToRoute.get(+b.RouteID), lng: +b.Longitude, lat: +b.Latitude, v: +b.Speed
+    })).filter(b => b.lng > 120 && b.lat > 21);
+    for (const b of run) { const h = nearBike(b, 800); b.area = h ? h.p.area : null; }
+
+    // slow buses that are not dwelling at a stop or resting at a terminal
+    const stuck = run.filter(b => b.v < SLOW && !nearSign(b, 40) && !nearTerminal(b, 150));
+    const cells = new Map();
+    for (const b of stuck) {
+      const k = Math.floor(b.lng * mPerLng / CELL) + ',' + Math.floor(b.lat * mPerLat / CELL);
+      (cells.get(k) || cells.set(k, []).get(k)).push(b);
+    }
+    spots = [...cells.values()].filter(c => c.length >= 2).map(c => {
+      const lng = c.reduce((n, b) => n + b.lng, 0) / c.length, lat = c.reduce((n, b) => n + b.lat, 0) / c.length;
+      const s = nearSign({ lng, lat }, 600);
+      const names = [...new Set(c.map(b => routes.get(b.route)?.name).filter(Boolean))];
+      return { lng, lat, n: c.length, v: c.reduce((n, b) => n + b.v, 0) / c.length, area: c[0].area,
+               where: s ? s.p.name : '路段中', road: s ? road(s.p.addr) : '', names };
+    }).sort((a, b) => b.n - a.n || a.v - b.v).slice(0, 12);
+
+    // summary
+    const avg = run.reduce((n, b) => n + b.v, 0) / (run.length || 1);
+    TP.count('sRun', run.length);
+    TP.count('sAvg', avg, 1);
+    TP.count('sSlow', stuck.length);
+    TP.count('sSpots', spots.length);
+    $('status').textContent = `排除停靠站牌和總站的車之後，有 ${TP.fmt(stuck.length)} 輛車開得很慢`;
+    $('updated').textContent = `更新於 ${new Date().toTimeString().slice(0, 5)}`;
+
+    drawRank();
+
+    // districts, slowest first
+    const by = {};
+    for (const b of run) if (b.area) (by[b.area] ||= []).push(b.v);
+    const rows = Object.entries(by).filter(([, v]) => v.length >= 5).map(([a, v]) => [a, v.reduce((n, x) => n + x, 0) / v.length]).sort((a, b) => a[1] - b[1]);
+    const top = rows.length ? Math.max(...rows.map(r => r[1])) : 1;
+    $('areaBars').innerHTML = rows.map(([a, v]) => `<div class="bar" style="--c:${color(v)}"><span>${TP.esc(a)}</span><span class="track"><i style="width:${(v / top * 100).toFixed(1)}%"></i></span><span class="num">${v.toFixed(1)}</span></div>`).join('') || '<p class="loading">沒有資料。</p>';
+
+    // routes, slowest first
+    const rr = new Map();
+    for (const b of run) if (b.route) (rr.get(b.route) || rr.set(b.route, []).get(b.route)).push(b.v);
+    const slowR = [...rr].filter(([, v]) => v.length >= 3).map(([id, v]) => [id, v.reduce((n, x) => n + x, 0) / v.length, v.length]).sort((a, b) => a[1] - b[1]).slice(0, 8);
+    $('slowRoutes').innerHTML = slowR.map(([id, v, n]) => { const r = routes.get(id);
+      return `<li><a href="routes.html#${id}">${TP.esc(r.name)}</a><span class="to">${TP.esc(r.dep)} ↔ ${TP.esc(r.dest)} · ${n} 輛</span><span class="pill ${v < SLOW ? 'empty' : v < 20 ? 'low' : 'ok'}">${v.toFixed(1)} km</span></li>`; }).join('');
+
+    lastRun = run;
+    if (map) drawMap(run);
+  }
+
+  function drawRank(){
+    $('rank').innerHTML = spots.map((s, i) => `<li><button type="button" data-i="${i}" ${i === sel ? 'aria-current="true"' : ''}>
+      <span class="where">${TP.esc(s.where)}${s.road ? `<span style="color:var(--ink-2);font-weight:400">　${TP.esc(s.road)}</span>` : ''}</span>
+      <span class="why">${s.n} 輛卡住 · ${TP.esc(s.names.slice(0, 4).join('、'))}${s.names.length > 4 ? ' 等' : ''}${s.area ? ' · ' + TP.esc(s.area) : ''}
+<span class="go-map">　在地圖上看 →</span></span>
+      <span class="spd">${s.v.toFixed(1)}<small>km/h</small></span></button></li>`).join('')
+      || `<li>${TPArt.nap('現在沒有明顯的塞車點，路上很順', 'go')}</li>`;
+  }
+
+  function drawMap(run){
+    if (!map.getSource('spots')) return;
+    const fc = feats => ({ type: 'FeatureCollection', features: feats });
+    map.getSource('buses').setData(fc(run.map(b => ({ type: 'Feature', properties: { c: color(b.v) }, geometry: { type: 'Point', coordinates: [b.lng, b.lat] } }))));
+    map.getSource('spots').setData(fc(spots.map((s, i) => ({ type: 'Feature', properties: { n: s.n, i, label: String(i + 1) }, geometry: { type: 'Point', coordinates: [s.lng, s.lat] } }))));
+  }
+
+  // the map library is only downloaded on screens that show the map
+  const loadLib = () => window.maplibregl ? Promise.resolve() : new Promise((ok, bad) => { const t = document.createElement('script'); t.src = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js'; t.onload = ok; t.onerror = () => bad(new Error('地圖元件')); document.head.appendChild(t); });
+  async function initMap(){
+    await loadLib();
+    map = new maplibregl.Map({ container: 'map', style: TPTheme.effective === 'dark' ? 'https://tiles.openfreemap.org/styles/dark' : 'https://tiles.openfreemap.org/styles/liberty', center: [121.535, 25.05], zoom: 11.6, attributionControl: { compact: true } });
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+    await new Promise(ok => map.on('load', () => {
+      TPArt.paintMap(map, TPTheme.effective === 'dark');
+      for (const l of map.getStyle().layers) if (/^poi|housenumber|shield/.test(l.id)) map.setLayoutProperty(l.id, 'visibility', 'none');
+      const empty = { type: 'FeatureCollection', features: [] };
+      map.addSource('buses', { type: 'geojson', data: empty });
+      map.addSource('spots', { type: 'geojson', data: empty });
+      map.addLayer({ id: 'buses', type: 'circle', source: 'buses', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 2, 15, 5], 'circle-color': ['get', 'c'], 'circle-opacity': .75 } });
+      map.addLayer({ id: 'spots', type: 'circle', source: 'spots', paint: {
+        'circle-radius': ['interpolate', ['linear'], ['get', 'n'], 2, 14, 8, 30], 'circle-color': '#D8433A', 'circle-opacity': .82,
+        'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 2 } });
+      map.addLayer({ id: 'spot-label', type: 'symbol', source: 'spots', layout: { 'text-field': ['get', 'label'], 'text-size': 13, 'text-font': ['Noto Sans Bold'], 'text-allow-overlap': true }, paint: { 'text-color': '#fff' } });
+      map.on('click', 'spots', e => pick(e.features[0].properties.i, false));
+      map.on('mouseenter', 'spots', () => map.getCanvas().style.cursor = 'pointer');
+      map.on('mouseleave', 'spots', () => map.getCanvas().style.cursor = '');
+      ok();
+    }));
+  }
+
+  function pick(i, fly = true){
+    sel = i; drawRank();
+    const s = spots[i]; if (!s) return;
+    if (map && fly) map.flyTo({ center: [s.lng, s.lat], zoom: 15.5, duration: 900 });
+    if (map && !fly) $('rank').querySelector(`[data-i="${i}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  $('rank').addEventListener('click', e => {
+    const b = e.target.closest('[data-i]'); if (!b) return;
+    if (map) pick(+b.dataset.i);
+    else location.href = `map.html?at=${spots[+b.dataset.i].lng},${spots[+b.dataset.i].lat}`;
+  });
+
+  async function refresh(){
+    try { analyse(await TP.gz('GetBusData')); }
+    catch (e) { $('status').innerHTML = `<span class="err">讀取失敗（${TP.esc(e.message)}），30 秒後自動再試。</span>`; }
+  }
+
+  (async () => {
+    try {
+      const [R, S, L, Y] = await Promise.all([TP.gz('GetRoute'), TP.gz('GetStop'), TP.gz('GetStopLocation'), TP.youbike()]);
+      for (const r of R) { pathToRoute.set(r.pathAttributeId, r.Id); if (!routes.has(r.Id)) routes.set(r.Id, { name: r.nameZh, dep: r.departureZh, dest: r.destinationZh }); }
+      signs = L.map(l => ({ name: l.name, addr: l.address, lng: +l.lon, lat: +l.lat }));
+      // first and last stop of every route direction = where buses rest between trips
+      const ends = new Map();
+      for (const s of S) {
+        const k = s.routeId + '-' + s.goBack, e = ends.get(k) || ends.set(k, { lo: s, hi: s }).get(k);
+        if (s.seqNo < e.lo.seqNo) e.lo = s; if (s.seqNo > e.hi.seqNo) e.hi = s;
+      }
+      terminals = [...ends.values()].flatMap(e => [e.lo, e.hi]).map(s => ({ lng: +(s.showLon || s.longitude), lat: +(s.showLat || s.latitude) }));
+      bikes = Y;
+      nearSign = index(signs, 200); nearTerminal = index(terminals, 200); nearBike = index(bikes, 400);
+      // 數字先出來，地圖載好再畫上去
+      if (wantMap) initMap().then(() => { if (lastRun) drawMap(lastRun); }).catch(() => { $('mapBox').style.display = 'none'; map = null; });
+      await refresh();
+      setInterval(refresh, 30000);
+    } catch (e) {
+      $('status').innerHTML = `<span class="err">讀取失敗（${TP.esc(e.message)}），請稍後重新整理。</span>`;
+    }
+  })();
+})();
+</script>
+</body>
+</html>
