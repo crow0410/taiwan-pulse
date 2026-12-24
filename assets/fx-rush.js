@@ -781,9 +781,9 @@ const MOVE = {
     for (let s = 10; s < p.L; s += 38) { const q = p.at(s); for (const d of [-1, 1]) l.posts.push({ s, i, x: q[0] - q[4] * 19 * d, y: q[1] + q[3] * 19 * d }); i++; }
     lanes.push(l); emit('lane', { x, y }); emit('hop', { x, y, radius: 260, power: .4 });
   },
-  convoy(x, y){ convoys.push({ path: roadThrough(x, y, 1400), t0: RUSH.t, v: 230, n: phone() ? 5 : 7 }); emit('convoy', { x, y }); },
-  ribbon(x, y){
-    const p = roadThrough(x, y, 2000); p.p.forEach((q, i) => { q[2] = 30 + 16 * Math.sin(i * .05); });
+  convoy(x, y, o = {}){ convoys.push({ path: o.path || roadThrough(x, y, 1400), t0: RUSH.t, v: 230, n: phone() ? 5 : 7 }); emit('convoy', { x, y }); },
+  ribbon(x, y, o = {}){
+    const p = o.path || roadThrough(x, y, 2000); p.p.forEach((q, i) => { q[2] = 30 + 16 * Math.sin(i * .05); });
     const t0 = RUSH.t; ribbons.push({ path: p, len: 760, push: 62, head: t => (t - t0) * 340, end: t0 + (p.L + 700) / 340 }); emit('merge', { x, y, small: true });
   },
   knot(x, y){ growPile(x, y, phone() ? 24 : 38, 1.6); emit('knot', { x, y }); },
@@ -1026,6 +1026,7 @@ body.rush .panel,body.rush .route,body.rush .info,body.rush .maplibregl-ctrl-top
   .rs-say{bottom:calc(64px + env(safe-area-inset-bottom))}
   .rs-ui.free .rs-say{bottom:calc(292px + env(safe-area-inset-bottom))}
 }
+.rs-ui.play .rs-dock,.rs-ui.play .rs-aim{display:none!important}.rs-ui.play .rs-tug{display:block!important}.rs-ui.play .rs-bar i,.rs-ui.play .rs-bar b{transition-duration:.4s;transition-timing-function:linear}
 @media (prefers-reduced-motion:reduce){.rs-ui *{transition:none!important}}`;
 document.head.appendChild(css);
 
@@ -1158,7 +1159,7 @@ function enter(mode, opt){
   if (window.BATTLE && BATTLE.running) return;   // 另一場對決還在演，先不開
   if (RUSH.running) stop(false);
   if (!buses.length || !styleReady()) { hintBusy(); return; }
-  hideCard(); clearAll(); buildNet();
+  hideCard(); clearAll(); buildNet(); RUSH.play = opt && opt.play || null;
   RUSH.reduce = reduceMotion.matches; RUSH.mode = mode; RUSH.stats = readCity(); RUSH.log = [];
   const q = new URLSearchParams(location.search).get('rush'), force = opt && opt.win || q;
   RUSH.win = force === 'flow' || force === 'jam' ? force : RUSH.stats.win;
@@ -1170,14 +1171,15 @@ function enter(mode, opt){
   if (flat) setFlat(false);
   document.body.classList.add('rush'); busNamesHidden = true; busColors(true);
   RUSH.running = true; RUSH.t = 0; RUSH.dt = 0; RUSH.rate = 1;
-  ui.classList.add('on'); ui.classList.toggle('free', mode === 'free');
+  ui.classList.add('on'); ui.classList.toggle('free', mode === 'free'); ui.classList.toggle('play', !!RUSH.play);
   meterT = -9; meterN = -1;
   const s = RUSH.stats; $q('.rs-tug p').textContent = `此刻全市公車平均時速 ${s.avg.toFixed(1)} 公里，${s.stuck.toFixed(0)}% 的車時速不到 5 公里`; tug(.5);
   if (base !== 'night') setBase('night'); else dress();
   emit('start', { mode });
   if (mode === 'show') { makeScene(); Sc.shots = shots(); makeCues(); emit('prep', { x: Sc.T.x, y: Sc.T.y, radius: 520 }); if (RUSH.reduce) still(); }
+  else if (RUSH.play) RUSH.play.begin();
   else { choose('brick'); if (map.getZoom() < 14.8 || map.getPitch() < 40) map.easeTo({ zoom: Math.max(15.2, map.getZoom()), pitch: 60, duration: RUSH.reduce ? 0 : 1100 }); }
-  $q('[data-b=skip]').focus({ preventScroll: true });
+  if (!RUSH.play) $q('[data-b=skip]').focus({ preventScroll: true });
   waitT = performance.now(); lastNow = waitT; cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
 }
 function hintBusy(){ const el = document.getElementById('rsNote'); if (el) { el.hidden = false; setTimeout(() => { el.hidden = true; }, 4000); } }
@@ -1194,7 +1196,8 @@ function stop(done){
   if (!RUSH.running) return;
   RUSH.running = false; cancelAnimationFrame(raf);
   document.body.classList.remove('rush'); busNamesHidden = false; busColors(false); map.getCanvas().style.cursor = ''; map.getContainer().style.transform = ''; lightEl.style.opacity = 0;
-  ui.classList.remove('on', 'free'); sayEl.classList.remove('on'); aimEl.classList.remove('on'); clearTimeout(sayT); chosen = null;
+  const pl = RUSH.play; RUSH.play = null; if (pl) pl.end();
+  ui.classList.remove('on', 'free', 'play'); sayEl.classList.remove('on'); aimEl.classList.remove('on'); clearTimeout(sayT); chosen = null;
   if (!done) hideCard();
   emit('end', { done: !!done });
   undress(); clearAll();
@@ -1210,9 +1213,13 @@ function stop(done){
   TPFX.redraw();
 }
 Object.assign(RUSH, { start, stop, sandbox });
+// 給 fx-rush-play.js（跟電腦對打）用的零件
+RUSH.enterPlay = play => enter('free', { play });
+RUSH.kit = { xy, ll, MOVE, NET, BS, later, nearNode, roadThrough, arms, tree, walk, Path, nodePts, pileSlots, addBlock, popBlock, startRain, buildTower, say, tug, shake, glowOnce, blocks: () => blocks, fences: () => fences, buildNet, $q,
+  fence(x, y, a){ const f = { x, y, a, t0: RUSH.t }; fences.push(f); return f; } };
 addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
-  if (RUSH.running) { e.stopPropagation(); stop(false); } else if (ui.classList.contains('done')) { hideCard(); }
+  if (RUSH.running) { e.stopPropagation(); if (RUSH.play) RUSH.play.esc(); else stop(false); } else if (ui.classList.contains('done')) { hideCard(); }
 }, true);
 
 const cost = { avg: 0, max: 0 }; RUSH.cost = cost;
@@ -1222,13 +1229,14 @@ function frame(dtReal){
   const dt = RUSH.dt = dtReal * RUSH.rate; RUSH.t += dt; clock += dt; const t = RUSH.t;
   if (RUSH.mode === 'show') while (cueI < cues.length && cues[cueI].t <= t) { const c = cues[cueI++]; try { c.fn(); } catch (e) { console.error('rush cue', c.t, e); } if (!RUSH.running) return; }
   for (let i = 0; i < jobs.length; i++) if (jobs[i].t <= t) { const j = jobs.splice(i--, 1)[0]; j.fn(); }
+  if (RUSH.play) { RUSH.play.tick(dt, dtReal); if (!RUSH.running) return; }
   big.n = small.n = strips.n = decals.n = 0;
   updateJam(t, dt); updateSky(t); updateFlow(t, dt);
   for (const fn of brickFns) { try { fn(W, t, dt); } catch (e) { console.error('rush bricks', e); } }
   GLR.stamp();
   if (RUSH.mode === 'show' && Sc && !Sc.still) director(dtReal);
   if (shakeLeft > 0) { shakeLeft -= dtReal; const a = shakeAmp * Math.max(0, shakeLeft / shakeLen), w = performance.now() / 1000; map.getContainer().style.transform = shakeLeft > 0 ? `scale(${(1 + 2.4 * a / innerWidth).toFixed(4)}) translate(${(Math.sin(w * 41) * a).toFixed(1)}px,${(Math.cos(w * 33) * a).toFixed(1)}px)` : ''; if (shakeLeft <= 0) shakeAmp = 0; }
-  if (RUSH.mode === 'free' && t - meterT > .3) {   // 自由模式的拉鋸條：看路上還有幾塊積木
+  if (RUSH.mode === 'free' && !RUSH.play && t - meterT > .3) {   // 自由模式的拉鋸條：看路上還有幾塊積木
     meterT = t; const n = blocks.filter(b => b.st === 'rest' || b.st === 'grow').length, go = greens.length + lanes.length + convoys.length + ribbons.length;
     tug(clamp(.62 + go * .06 - n / 260, .1, .9)); if (n !== meterN) { meterN = n; $q('.rs-tug p').textContent = n ? `現在路上有 ${n} 塊積木${n >= CHAIN_MIN() ? '，用綠燈連線試試' : ''}` : '路上沒有積木，車流順暢'; }
   }

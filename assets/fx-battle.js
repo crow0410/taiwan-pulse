@@ -220,12 +220,12 @@
     on(name, fn){ (subs.get(name) || subs.set(name, []).get(name)).push(fn); },
     emit(name, p = {}){ for (const fn of subs.get(name) || []) { try { fn(p); } catch (e) { console.error('battle', name, e); } } },
     addLayers(fn, where = 'over'){ layerFns[where === 'under' ? 'under' : 'over'].push(fn); },
-    shake(px, sec){ if (BATTLE.reduce) return; shakeAmp = Math.max(shakeAmp, px); shakeLeft = Math.max(shakeLeft, sec); shakeLen = Math.max(shakeLeft, .01); },
-    flash(rgb, sec, k = 1){ flashes.push({ rgb, sec: BATTLE.reduce ? sec * .6 : sec, k: BATTLE.reduce ? Math.min(k, .25) : k, age: 0 }); },
-    slowmo(rate, sec){ slowRate = rate; slowLeft = sec; }
+    shake(px, sec){ if (BATTLE.reduce) return; if (BATTLE.play) { px *= .4; sec *= .6; } shakeAmp = Math.max(shakeAmp, px); shakeLeft = Math.max(shakeLeft, sec); shakeLen = Math.max(shakeLeft, .01); },
+    flash(rgb, sec, k = 1){ if (BATTLE.play) { sec *= .6; k *= .4; } flashes.push({ rgb, sec: BATTLE.reduce ? sec * .6 : sec, k: BATTLE.reduce ? Math.min(k, .25) : k, age: 0 }); },
+    slowmo(rate, sec){ if (BATTLE.play) { rate = Math.max(.5, rate); sec = Math.min(.45, sec * .35); } slowRate = rate; slowLeft = sec; }
   };
   // 黑閃的瞬間：畫面變黑白一下（一次 0.14 秒；開了「減少動態效果」就不做）
-  function ink(){ if (BATTLE.reduce) return; const cv = map.getCanvas(); cv.style.filter = 'grayscale(1) contrast(1.7)'; setTimeout(() => { cv.style.filter = ''; }, 140); }
+  function ink(){ if (BATTLE.reduce || BATTLE.play) return; const cv = map.getCanvas(); cv.style.filter = 'grayscale(1) contrast(1.7)'; setTimeout(() => { cv.style.filter = ''; }, 140); }
   let shakeAmp = 0, shakeLeft = 0, shakeLen = 1, flashes = [], slowRate = 1, slowLeft = 0;
 
   /* ---------- 鏡頭導演 ---------- */
@@ -263,13 +263,15 @@
     owning = false;
   }
   let owning = false;
+  BATTLE.look = v => map.jumpTo(v);
 
   /* ---------- 角色更新 ---------- */
   function updateChars(dt){
     for (const side of ['blue', 'red']) {
       const c = BATTLE.chars[side], prev = c.pos.slice();
       let p;
-      if (BATTLE.mode === 'sandbox') {
+      if (BATTLE.play) p = c.goal || c.pos;   // 跟電腦對打：位置由規則算好
+      else if (BATTLE.mode === 'sandbox') {
         const g = c.goal || c.pos, k = 1 - Math.exp(-dt / .45);
         p = [lerp(c.pos[0], g[0], k), lerp(c.pos[1], g[1], k), lerp(c.pos[2] - (c.pos[2] > 5 ? Math.sin((BATTLE.t - dt) * 2.1 + (side === 'red' ? 1.7 : 0)) * 3 : 0), g[2], k)];
       } else p = crKey(KEYS[side], BATTLE.t);
@@ -314,6 +316,8 @@ body.battle .panel,body.battle .maplibregl-ctrl-top-right,body.battle .info,body
   max-width:calc(100vw - 24px);padding:14px 16px;border-radius:26px;background:rgb(24 41 71 / .95);color:#F1F6FF;box-shadow:0 14px 32px rgb(4 10 24 / .5)}
 .bt-ui.sandbox.on .bt-sb{display:flex}
 .bt-ui.sandbox .bt-ctl{bottom:auto;top:16px}
+.bt-ui.play .bt-sb,.bt-ui.play .bt-ctl,.bt-ui.play .bt-title{display:none!important}
+.bt-ui.play .bt-call{top:27%}.bt-ui.play .bt-call b{font-size:clamp(26px,4.4vw,54px)}.bt-ui.play .bt-call small{font-size:14px}
 .bt-sb-hint{margin:0;color:#B1C2DD;font-size:14px;text-align:center}
 .bt-sb-row{display:flex;gap:8px;align-items:center;overflow-x:auto;max-width:100%;scrollbar-width:none;padding:2px 2px 5px}
 .bt-sb-row::-webkit-scrollbar{display:none}
@@ -356,9 +360,10 @@ body.battle .panel,body.battle .maplibregl-ctrl-top-right,body.battle .info,body
   /* ---------- 播放控制 ---------- */
   let raf = 0, lastNow = 0, cueI = 0, saved = null, titleTimer = 0;
   function start(){ enter('script'); }
-  function enter(mode){
+  // play：fx-battle-play.js 的對打控制器 {begin, tick(dt, dtReal), end, esc}
+  function enter(mode, play){
     if (BATTLE.running || (window.RUSH && RUSH.running)) return;
-    BATTLE.mode = mode;
+    BATTLE.mode = mode; BATTLE.play = play && play.tick ? play : null;
     openAt = null;
     BATTLE.reduce = reduceMotion.matches;
     // 記下原本的狀態，結束時還原
@@ -373,9 +378,9 @@ body.battle .panel,body.battle .maplibregl-ctrl-top-right,body.battle .info,body
     BATTLE.running = true; BATTLE.t = 0; BATTLE.rate = 1; cueI = 0; cam = null; lastShot = -1; slowLeft = 0; slowRate = 1;
     for (const s of ['blue', 'red']) Object.assign(BATTLE.chars[s], mkChar(s));
     ui.classList.add('on');
-    ui.classList.toggle('sandbox', mode === 'sandbox');
+    ui.classList.toggle('sandbox', mode === 'sandbox'); ui.classList.toggle('play', !!BATTLE.play);
     BATTLE.emit('start', { mode });
-    if (mode === 'sandbox') sbEnter();
+    if (BATTLE.play) BATTLE.play.begin(); else if (mode === 'sandbox') sbEnter();
     lastNow = performance.now();
     raf = requestAnimationFrame(loop);
     addEventListener('keydown', onKey);
@@ -387,7 +392,7 @@ body.battle .panel,body.battle .maplibregl-ctrl-top-right,body.battle .info,body
     removeEventListener('keydown', onKey);
     document.body.classList.remove('battle'); busNamesHidden = false; labels(true);
     ui.classList.remove('on'); titleEl.classList.remove('on'); callEl.classList.remove('on'); map.getCanvas().style.filter = ''; flashEl.style.opacity = 0; map.getContainer().style.transform = '';
-    flashes = []; shakeLeft = 0; sbExit();
+    flashes = []; shakeLeft = 0; sbExit(); const pl = BATTLE.play; BATTLE.play = null; ui.classList.remove('play'); if (pl) pl.end();
     for (const s of ['blue', 'red']) { BATTLE.chars[s].visible = false; BATTLE.chars[s].alpha = 0; }
     BATTLE.emit('end', { skipped: !!skipped });
     if (saved) {
@@ -399,7 +404,7 @@ body.battle .panel,body.battle .maplibregl-ctrl-top-right,body.battle .info,body
     }
     TPFX.redraw();
   }
-  BATTLE.start = start; BATTLE.stop = stop; BATTLE.sandbox = () => enter('sandbox');
+  BATTLE.start = start; BATTLE.stop = stop; BATTLE.sandbox = () => enter('sandbox'); BATTLE.enterPlay = play => enter('sandbox', play); BATTLE.fire = (name, p) => fire({ name, p }, 'sandbox'); BATTLE.toggleMute = () => muteBtn.click();
   // 播放時把地圖上的文字（地名、站名、站牌）全部藏起來，畫面才乾淨
   const hiddenByUs = new Set();
   function labels(show){
@@ -409,7 +414,7 @@ body.battle .panel,body.battle .maplibregl-ctrl-top-right,body.battle .info,body
       map.setLayoutProperty(l.id, 'visibility', 'none'); hiddenByUs.add(l.id);
     }
   }
-  const onKey = e => { if (e.key === 'Escape') stop(true); };
+  const onKey = e => { if (e.key === 'Escape') { if (BATTLE.play) BATTLE.play.esc(); else stop(true); } };
 
   function loop(now){
     const dtReal = Math.min(.1, (now - lastNow) / 1000); lastNow = now;
@@ -419,7 +424,8 @@ body.battle .panel,body.battle .maplibregl-ctrl-top-right,body.battle .info,body
     BATTLE.t += dt; BATTLE.dt = dt;
     if (BATTLE.mode !== 'sandbox') while (cueI < CUES.length && CUES[cueI].t <= BATTLE.t) fire(CUES[cueI++]);
     updateChars(dt);
-    if (BATTLE.mode === 'sandbox') sbTick(); else director(dtReal);
+    if (BATTLE.play) BATTLE.play.tick(dt, dtReal); else if (BATTLE.mode === 'sandbox') sbTick(); else director(dtReal);
+    if (!BATTLE.running) return;
     // 震動
     if (shakeLeft > 0) {
       shakeLeft -= dtReal; const a = shakeAmp * Math.max(0, shakeLeft / shakeLen);

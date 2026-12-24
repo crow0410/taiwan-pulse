@@ -684,6 +684,8 @@
       }
       fx.push(f);
     },
+    // 領域被抵銷：提早收掉（跟電腦對打用）
+    domainEnd(p){ const c = toM(p.pos); for (const f of fx) if (f.k === 'domain' && Math.hypot(f.c[0] - c[0], f.c[1] - c[1]) < 5) { const u = BT.t - f.t0 + .35; if (u < f.dur) { f.dur = u + (f.kind === 'void' ? .6 : 0); f.end = u; } } },
     domainClash(p){
       const t0 = cueTime('domainClash', p);
       fx.push({ k: 'dclash', t0, dur: p.dur, p: toM(p.pos), nextBolt: 0 });
